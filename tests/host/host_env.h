@@ -18,6 +18,10 @@
 
 #define HOST_RAM_BYTES  (1ULL << 30)   /* 1 GiB of simulated physical RAM        */
 #define HOST_NPAGES     (1ULL << 18)   /* pages the PFA covers (matches kernel)   */
+/* End (exclusive pfn) of buddy-managed RAM. The PFA spans HOST_NPAGES, but
+ * initialize_page_frame_array() only hands [reserved, 0x38000000) to the buddy
+ * allocator; pages above it stay untouched. Keep in sync with paging.c. */
+#define HOST_BUDDY_END  (0x38000000ULL >> 12)
 
 void            host_env_init(void);        /* mmap the RAM region (idempotent)   */
 unsigned char  *host_ram(void);             /* base of simulated physical RAM     */

@@ -25,7 +25,7 @@
                                     NULL, this can be any generous upper bound and
                                     stops needing to track MAX_ORDER) */
 
-/* Walk [RESV, NPAGES) block by block and assert the tiling invariant.
+/* Walk [RESV, HOST_BUDDY_END) block by block and assert the tiling invariant.
  * `phase`/`op`/`op_pfn` describe the operation that just ran, so failures are
  * attributable; the message also guesses the culprit from the signature. */
 static void check_structure(const char *phase, int op, unsigned long op_pfn) {
@@ -33,7 +33,7 @@ static void check_structure(const char *phase, int op, unsigned long op_pfn) {
     u64 RESV = host_reserved_pages();
     u64 pfn  = RESV;
 
-    while (pfn < HOST_NPAGES) {
+    while (pfn < HOST_BUDDY_END) {
         page_frame_t *h = &PFA[pfn];
 
         if (!(h->flags.bits.flags & PAGE_BUDDY_HEAD)) {
@@ -56,10 +56,10 @@ static void check_structure(const char *phase, int op, unsigned long op_pfn) {
                 phase, op, op_pfn, ULL(pfn), ULL(o));
 
         u64 span = 1ULL << o;
-        if (pfn + span > HOST_NPAGES)
+        if (pfn + span > HOST_BUDDY_END)
             test_failf(__FILE__, __LINE__,
                 "[%s op#%d pfn=0x%lx] pfn 0x%llx: order-%llu block overruns region (end 0x%llx > 0x%llx)",
-                phase, op, op_pfn, ULL(pfn), ULL(o), ULL(pfn + span), ULL((u64)HOST_NPAGES));
+                phase, op, op_pfn, ULL(pfn), ULL(o), ULL(pfn + span), ULL((u64)HOST_BUDDY_END));
 
         if (h->flags.bits.state != PAGE_FREE) {          /* allocated: tails required */
             for (u64 t = 1; t < span; t++) {
@@ -77,10 +77,10 @@ static void check_structure(const char *phase, int op, unsigned long op_pfn) {
         pfn += span;
     }
 
-    if (pfn != HOST_NPAGES)
+    if (pfn != HOST_BUDDY_END)
         test_failf(__FILE__, __LINE__,
             "[%s op#%d pfn=0x%lx] blocks did not tile the region: ended at 0x%llx, expected 0x%llx",
-            phase, op, op_pfn, ULL(pfn), ULL((u64)HOST_NPAGES));
+            phase, op, op_pfn, ULL(pfn), ULL((u64)HOST_BUDDY_END));
 }
 
 /* fresh init must already satisfy the structural invariant */
@@ -143,7 +143,7 @@ TEST(invariant, no_double_vend_stress) {
             u64 span = 1ULL << order;
 
             ASSERT_GE(pfn, RESV);
-            ASSERT_TRUE(pfn + span <= HOST_NPAGES);
+            ASSERT_TRUE(pfn + span <= HOST_BUDDY_END);
             for (u64 t = 0; t < span; t++) {
                 if (g_owner[pfn + t])
                     test_failf(__FILE__, __LINE__,
@@ -198,7 +198,7 @@ TEST(invariant, exhaustion_is_exact) {
     initialize_page_frame_array();
     u64 RESV = host_reserved_pages();
     int n = exhaust_order0();
-    ASSERT_EQ((u64)n, (u64)HOST_NPAGES - RESV);   /* no lost pages, no over-vend */
+    ASSERT_EQ((u64)n, (u64)HOST_BUDDY_END - RESV);   /* no lost pages, no over-vend */
     ASSERT_EQ(buddy_alloc(PAGE_SIZE), 0);         /* allocator is now dry */
     free_pages(n);
 }
@@ -231,14 +231,14 @@ static void assert_fully_coalesced(void) {
     page_frame_t *PFA = host_pfa();
     u64 RESV = host_reserved_pages();
     u64 pfn = RESV;
-    while (pfn < HOST_NPAGES) {
+    while (pfn < HOST_BUDDY_END) {
         page_frame_t *h = &PFA[pfn];
         u64 o = h->order;
         if (o >= 63) return;                      /* structure test covers validity */
         u64 span = 1ULL << o;
         if (h->flags.bits.state == PAGE_FREE) {
             u64 buddy = pfn ^ span;               /* the aligned buddy */
-            if (buddy >= RESV && buddy < HOST_NPAGES) {
+            if (buddy >= RESV && buddy < HOST_BUDDY_END) {
                 page_frame_t *b = &PFA[buddy];
                 if (b->flags.bits.state == PAGE_FREE &&
                     (b->flags.bits.flags & PAGE_BUDDY_HEAD) &&

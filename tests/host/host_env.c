@@ -20,6 +20,7 @@
 #include "host_env.h"        /* -> memory/mmap.h: page_frame_t, u64, bool, MAP_* */
 #include "asm_utils.h"
 #include "utils/utils.h"
+#include "synchronization/spinlock.h"
 #include "host_sys.h"
 
 #define PFA_PHYS    0x100000ULL   /* frame_metadata base:            1 MiB */
@@ -53,6 +54,23 @@ u64 virt_base(void)              { ensure_ram(); return (u64)(uintptr_t)g_ram; }
  * though timestamps are meaningless here. Returns microseconds since boot;
  * a constant 0 keeps host test output deterministic. */
 u64 usec_since_boot(void)        { return 0; }
+
+/* kprintf.c defines this on-target and mmu.c sets it once the UART is up; the
+ * LOG macro (macros.h) skips logging until then. Start "ready" so HOST_KLOG=1
+ * still shows kernel log lines -- host kprintf is silent by default anyway. */
+bool kernel_log_ready = 1;
+
+/* ---- spinlocks ----
+ * spinlock.c sits on atomic.S (aarch64 ELF asm), which can't be linked into a
+ * host binary. The harness is single-threaded, so a lock can never be
+ * contended: model it as a flag, and treat re-acquiring a held lock as the
+ * self-deadlock it would be on target. */
+void spinlock_init(raw_spinlock_t *l)    { l->lock = SPINLOCK_UNLOCKED; }
+void spinlock_acquire(raw_spinlock_t *l) {
+    if (l->lock == SPINLOCK_LOCKED) panic();   /* would spin forever on target */
+    l->lock = SPINLOCK_LOCKED;
+}
+void spinlock_release(raw_spinlock_t *l) { l->lock = SPINLOCK_UNLOCKED; }
 
 /* ---- link-satisfying stubs (not exercised by the buddy/PFA cut) ---- */
 u64 *L0_TABLE = NULL;
