@@ -16,6 +16,6 @@
 
 
 
-void readelf(file_t* file);
+int readelf(file_t* file, elf_image* ret, u64 argv, u64 envp);
 
 #endif

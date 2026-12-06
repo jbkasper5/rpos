@@ -26,4 +26,12 @@ typedef struct {
     u8 permissions;
 } vma;
 
+typedef struct{
+    u64 ttbr;
+    u64 start_brk;
+    u64 brk;
+    list_head_t vmas;
+    vma* heap_vma;
+} proc_virt_mem_t;
+
 #endif

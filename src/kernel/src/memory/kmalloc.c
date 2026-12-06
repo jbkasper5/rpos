@@ -1,10 +1,10 @@
 #include "memory/kmalloc.h"
 #include "memory/mmap.h"
-
-uintptr_t kheap_start = 0xFFFF0000;
-u64 kheap_size = 0;
+#include "synchronization/spinlock.h"
 
 cache kcaches[CACHES];
+
+static raw_spinlock_t kmalloc_lock;
 
 #define MIN_SLAB_ORDER      5
 #define MAX_SLAB_ORDER      11
@@ -21,7 +21,7 @@ static void* _slab_alloc(u32 order){
     if(!phys_page) panic();
 
     // map the page into memory
-    map(phys_page, va_to_pa(phys_page), order, MAP_KERNEL | MAP_READ | MAP_WRITE, (u64) L0_TABLE);
+    // map(phys_page, va_to_pa(phys_page), order, MAP_KERNEL | MAP_READ | MAP_WRITE, (u64) L0_TABLE);
 
     // for now, convert this to virtual later
     return (void*) phys_page;
@@ -30,6 +30,8 @@ static void* _slab_alloc(u32 order){
 void kheap_init(){
     // zero out all the slab pointers to start
     memset(kcaches, 0, CACHES * sizeof(cache));
+
+    spinlock_init(&kmalloc_lock);
 
     for(int i = 0; i < CACHES; i++){
         INIT_LIST_HEAD(&kcaches[i].full_slabs);
@@ -67,14 +69,18 @@ void* kmalloc(size_t bytes){
 
     // if aligned_bytes >= 4096, then log2 >= 12
     if(log2 > MAX_SLAB_ORDER){
+
+        // buddy has it's own spinlock
         u64 pages = buddy_alloc(aligned_bytes);
 
         // need to map the page(s) into memory first
-        map(pages, va_to_pa(pages), log2 - PAGE_SHIFT, MAP_KERNEL, (u64) L0_TABLE);
+        // map(pages, va_to_pa(pages), log2 - PAGE_SHIFT, MAP_KERNEL, (u64) L0_TABLE);
 
         return (void*) pages;
     }
 
+    // accessing the kcache list is a critical section, so must guarantee thread safety for it
+    spinlock_acquire(&kmalloc_lock);
 
     // no slabs yet
     if(list_empty(&kcaches[cache_idx].partial_slabs)){
@@ -102,6 +108,9 @@ void* kmalloc(size_t bytes){
         list_remove(&s->list);
         list_add(&s->list, &kcaches[cache_idx].full_slabs);
     }
+
+    // end of critical section
+    spinlock_release(&kmalloc_lock);
 
     return (void*) addr;
 }

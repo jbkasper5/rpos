@@ -21,12 +21,20 @@ int keyboard_close(struct file_s* file);
 
 int uart_write(struct file_s* file, const char* buf, u64 count);
 int uart_read(struct file_s* file, char* buf, u64 count);
+int uart_ioctl(file_t* fd, u64 cmd, u64 arg);
+
+int disk_open(struct file_s* file);
+int disk_write(struct file_s* file, const char* buf, u64 count);
+int disk_read(struct file_s* file, char* buf, u64 count);
+int disk_ioctl(file_t* fd, u64 cmd, u64 arg);
+int disk_close(struct file_s* file);
+
 
 static const fileops_t stdout_ops = {
     .write = uart_write,
     .read  = uart_read,
     .close = NULL,
-    .ioctl = NULL,
+    .ioctl = uart_ioctl,
 };
 
 static const fileops_t pipe_ops = {
@@ -34,6 +42,7 @@ static const fileops_t pipe_ops = {
     .read  = pipe_read,
     .open  = pipe_open,
     .ioctl = NULL,
+    .close = pipe_close,
 };
 
 static const fileops_t keyboard_ops = {
@@ -50,6 +59,14 @@ static const fileops_t i2c_ops = {
     .write = i2c_write,
     .close = NULL,
     .ioctl = i2c_ioctl,
+};
+
+static const fileops_t disk_ops = {
+    .write = disk_write,
+    .read  = disk_read,
+    .open  = disk_open,
+    .ioctl = disk_ioctl,
+    .close = disk_close,
 };
 
 static const file_t stdio_file = {

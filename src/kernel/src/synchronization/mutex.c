@@ -38,7 +38,7 @@ void mutex_acquire(mutex_t* mutex){
             list_add(&waitqueue_entry.entry, &mutex->wait_list.head);
         }
 
-        current->state = PROCESS_BLOCKED;
+        set_state(current, PROCESS_BLOCKED);
 
         // release the spinlock
         spinlock_release(&mutex->wait_lock);

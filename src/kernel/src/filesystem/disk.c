@@ -58,7 +58,7 @@ static size_t gc_descriptor_size;
 
 static ext4_group_desc_t* group_descriptor_table;
 
-static void print_dir(ext4_dir_entry* dir){
+void print_dir(ext4_dir_entry* dir){
     u32 offset = 0;
     while (offset < 4096) {
         ext4_dir_entry *entry = (char*)dir + offset;
@@ -88,7 +88,7 @@ static void print_dir(ext4_dir_entry* dir){
     }
 }
 
-static size_t inode_to_sector(size_t inode_num, size_t* offset){
+size_t inode_to_sector(size_t inode_num, size_t* offset){
     u32 group = (inode_num - 1) / inodes_per_group;
     u32 index = (inode_num - 1) % inodes_per_group;
 
@@ -176,7 +176,7 @@ void read_inode(void* buf, u32 inode_num){
     memcpy(buf, inode, inode_size);
 }
 
-static u64 inode_from_directory(ext4_dir_entry* dir, const char* name){
+u64 inode_from_directory(ext4_dir_entry* dir, const char* name){
     u32 offset = 0;
     while (offset < 4096) {
         ext4_dir_entry *entry = (char*)dir + offset;
@@ -220,9 +220,12 @@ ext4_inode* lookup(ext4_inode* dirnode, char* name){
 
     for(int i = 0; i < 15; i++){
         u64 block = dirnode->i_block[i];
-        
+
         // if block is 0, try the next one
         if(!block) continue;
+
+        HIDDENDEBUG("lookup('%s'): i_block[%d]=0x%x (dirnode=0x%x, &i_block[%d]=0x%x)\n",
+                  name, i, block, dirnode, i, &dirnode->i_block[i]);
 
         read_block(rootfs.block_buf, block);
         u64 inode_num = inode_from_directory((ext4_dir_entry*)rootfs.block_buf, name);
@@ -282,4 +285,3 @@ void filesystem_init(){
     inode_start_sector = 0x106108
     root_dir_start_sector = 0x10e108
 */
-

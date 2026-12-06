@@ -4,6 +4,10 @@
 #include "utils/datastructures.h"
 #include "utils/utils.h"
 #include "uabi/rpos/errno.h"
+#include "types/scalar.h"
+#include "system/process.h"
+#include "filedescriptors/filedescriptors.h"
+#include "macros.h"
 
 #define DELIMITER   '/'
 #define MAX_NAME    255
@@ -14,9 +18,7 @@ u64 check_vfs(char* path){
     return trie_get(device_trie, path);
 }
 
-void* open(const char* pathname, u32 flags){
-    INFO("Opening path '%s'\n", pathname);
-
+ext4_inode* pathname_to_inode(const char* pathname, ext4_inode* startnode){
     // make a mutable copy of the path
     u32 len = strlen(pathname);
     char* str = (char*) kmalloc(len + 1);
@@ -31,12 +33,7 @@ void* open(const char* pathname, u32 flags){
     char* token = strtok(str, '/', &savestr);
 
     ext4_inode* nodeptr = kmalloc(sizeof(ext4_inode));
-    
-    if(pathname[0] == '/'){
-        memcpy(nodeptr, rootfs.root_inode, sizeof(ext4_inode));
-    }else{
-        return NULL;
-    }
+    memcpy(nodeptr, startnode, sizeof(ext4_inode));
 
     while(token){
         nodeptr = lookup(nodeptr, token);
@@ -49,20 +46,71 @@ void* open(const char* pathname, u32 flags){
 
     kfree(str);
 
+    return nodeptr;
+}
+
+file_t* open(const char* pathname, u32 flags){
+    INFO("Opening path '%s'\n", pathname);
+
+    if(*pathname == '\0'){
+        WARNING("Attempted to open with no path.\n");
+        return ERR_PTR(-ENOENT);
+    }
+
+    ext4_inode* nodeptr = (ext4_inode*) kmalloc(sizeof(ext4_inode));
+    memcpy(nodeptr, rootfs.root_inode, sizeof(ext4_inode));
+
+    if(pathname[0] != '/'){
+        // absolute
+        INFO("Relative pathname requested: '%s'\n", pathname);
+
+        pcb_t* current = get_current();
+
+        // resolve the cwd of the current proc first, so that the relative name is pre-solved
+        nodeptr = pathname_to_inode(current->cwd, nodeptr);
+
+        if(!nodeptr){
+            ERROR("Could not resolve cwd from root.\n");
+            kfree(nodeptr);
+            return ERR_PTR(-ENOENT);
+        }
+    }
+
+    nodeptr = pathname_to_inode(pathname, nodeptr);
+
     if(nodeptr){
         INFO("'%s' resolved successfully.\n", pathname);
         file_t* file = (file_t*) kmalloc(sizeof(file_t));
-        file->file_ops = NULL;
+
+        if(!file){
+            WARNING("No memory left to allocate file.\n");
+            kfree(nodeptr);
+            return ERR_PTR(-ENOMEM);
+        }
+
+        file->file_ops = (fileops_t*) kmalloc(sizeof(fileops_t));
+        if(!file->file_ops){
+            WARNING("No memory left to allocate file operations.\n");
+            kfree(file);
+            kfree(nodeptr);
+            return ERR_PTR(-ENOMEM);
+        }
+
+        // copy the disk operation pointers into the file
+        memcpy(file->file_ops, &disk_ops, sizeof(fileops_t));
+
         file->inode = nodeptr;
+        file->private_data = NULL;
+        file->refcount = 1;
+
         file->pos = 0;
         file->flags = 0;
-        kfree(nodeptr);
         return file;
     }
 
     WARNING("Could not resolve path '%s'\n", pathname);
     kfree(nodeptr);
-    return NULL;
+    return ERR_PTR(-ENOENT);
 }
 
 
@@ -114,7 +162,8 @@ static u64 read_direct(file_t* file, void* buf, u64 count){
 
     // BUG: don't yet account for offsets
     u64 bytes_read = 0;
-    for(int i = block_no; i < 15; i++){
+    for(int i = block_no; i < 12; i++){
+        HIDDENDEBUG("i=%d inode=0x%x i_block=0x%x\n", i, file->inode, file->inode->i_block[i]);
         void* buf_advanced = UNSCALED_POINTER_ADD(buf, bytes_read);
         bytes_read += read_file_block(file, buf_advanced, count - bytes_read, file->inode->i_block[i]);
 
@@ -146,17 +195,20 @@ static u64 read_single_indirect(file_t* file, void* buf, u64 count, u64 offset){
     u64 bytes_read = 0;
     while(bytes_read < count){
         
-        // auto-advances file->pos
+        // move buffer and read from disk
         void* buf_advanced = UNSCALED_POINTER_ADD(buf, bytes_read);
-
         bytes_read += read_file_block(file, buf_advanced, count - bytes_read, new_blockno);
 
-        // move to the next indirect block number
-        new_blockno = blocks[++offset];
 
-        // there are 128 possible entries in a single indirect block, so if we 
+        // increment to the next block index
+        offset++;
+
+        // move to the next indirect block number
+        new_blockno = blocks[offset];
+
+        // there are 1024 possible entries in a single indirect block, so if we 
         // exceed it, then we advance into the double indirect space
-        if(new_blockno >= 128) break;
+        if(offset >= 1024) break;
     }
 
     // free block buffer
@@ -203,7 +255,7 @@ u64 read(file_t* file, void* buf, u64 count){
     }
 
     ERROR("Block number exceeds EXT filesystem limits\n");
-    return -1;
+    return ;
 }
 
 
@@ -218,6 +270,3 @@ int seek(file_t* file, u64 offset, int whence){
     }
     return 0;
 }
-
-//         0xffff80003ffec080
-// second: 0xffff80003ffec080

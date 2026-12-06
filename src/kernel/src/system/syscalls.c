@@ -3,7 +3,6 @@
 #include "io/kprintf.h"
 #include "io/gpio.h"
 #include "utils/timer.h"
-#include "macros.h"
 #include "io/lcd.h"
 #include "memory/mem.h"
 #include "uabi/rpos/fb.h"
@@ -12,16 +11,20 @@
 #include "filesystem/disk.h"
 #include "filesystem/elf.h"
 #include "memory/memprofiler.h"
+#include "types/filesystem_types.h"
+#include "types/kernel_types.h"
 
 #include "uabi/rpos/ioctls.h"
 #include "uabi/rpos/mman.h"
 #include "uabi/rpos/errno.h"
-
-void* cacheable_page = NULL;
+#include "uabi/rpos/uio.h"
 
 u64 handle_syscall(u64 x0, u64 x1, u64 x2, u64 x3, u64 x4, u64 x5, u64 syscall_number){
-    // DEBUG("Syscall Number: %d\n", syscall_number);
-    if(syscall_number > SYS_MAX){
+    if(syscall_number != 63) {
+        DEBUG("Syscall Number: %d\n", syscall_number);
+    }
+
+    if(syscall_number >= SYS_MAX){
         WARNING("unimplemented syscall %d\n", syscall_number);
         return -ENOSYS;
     }
@@ -33,6 +36,28 @@ u64 handle_syscall(u64 x0, u64 x1, u64 x2, u64 x3, u64 x4, u64 x5, u64 syscall_n
     }
 }
 
+
+u64 sys_chdir(u64 filename, u64, u64, u64, u64, u64){
+    pcb_t* current = get_current();
+
+    size_t offset;
+
+    // get the disk sector corresponding to the root inode
+    u64 root_sector = inode_to_sector(2, &offset);
+
+    // read root sector into memory
+    emmc_seek_sector(root_sector);
+    emmc_read(rootfs.block_buf, sizeof(ext4_block));
+
+    file_t* f = open(filename, NULL);
+
+    if(!IS_ERR(f)){
+        // memcpy(current->cwd, filename, MAX_LEN);
+    }else{
+        return -ENOENT;
+    }
+}
+
 u64 sys_write(u64 fd, u64 buf, u64 count, u64, u64, u64){
     // write a buffer to a file descriptor
     // get fd
@@ -41,6 +66,182 @@ u64 sys_write(u64 fd, u64 buf, u64 count, u64, u64, u64){
         return current->fds[fd]->file_ops->write(current->fds[fd], buf, count);
     }
     return 0;
+}
+
+u64 sys_readv(u64 fd, u64 vec, u64 vlen, u64, u64, u64){
+    if(vlen > UIO_MAXIOV) return -EINVAL;
+
+    struct iovec* iovector = (struct iovec*) vec;
+    u64 total = 0;
+    for(int i = 0; i < vlen; i++){
+        // read the iovector
+        if(!iovector[i].iov_len) continue;
+
+        u64 n_read = sys_read(fd, iovector[i].iov_base, iovector[i].iov_len, 0, 0, 0);
+
+        if(IS_ERR(n_read)){
+            WARNING("Encountered error during readv: error %d on fd %d.\n", n_read, fd);
+            return (total ? total : n_read);
+        }
+
+        total += n_read;
+
+        if(n_read < iovector[i].iov_len) return total;
+    }
+
+    return total;
+}
+
+u64 sys_writev(u64 fd, u64 vec,	u64 vlen, u64, u64, u64){
+    if(vlen > UIO_MAXIOV) return -EINVAL;
+
+    struct iovec* iovector = (struct iovec*) vec;
+    u64 total = 0;
+    for(int i = 0; i < vlen; i++){
+        // write the iovector
+        if(!iovector[i].iov_len) continue;
+
+        u64 n_written = sys_write(fd, iovector[i].iov_base, iovector[i].iov_len, 0, 0, 0);
+
+        // check if we encountered an error on this write
+        // if we did, check if we've written anything yet
+            // if we have, return the premature count
+            // otherwise, return the error code
+        if(n_written < 0) return (total ? total : n_written);
+
+        total += n_written;
+    }
+
+    return total;
+}
+
+u64 sys_getdents64(u64 fd, u64 dirent, u64 count, u64, u64, u64){
+    INFO("sys_getdents() on fd %d\n", fd);
+    pcb_t* current = get_current();
+
+    if(fd > MAX_OPEN_FILES) return -EBADF;
+
+    file_t* f = current->fds[fd];
+    if(!f) return -EBADF;
+
+    INFO("file pointer: 0x%x\n", f);
+
+    // set up the pointer to the dirent
+    linux_dirent64* ldiren = (linux_dirent64*) dirent;
+
+    // iterate over the directory entries
+    ext4_inode* dirnode = f->inode;
+
+    u64 block_size = 4096;
+    u64 dir_size = dirnode->i_size_lo | ((u64) dirnode->i_size_high << 32);
+
+    u64 dirblock = dirnode->i_block[f->pos / block_size];
+    u64 dirsector = 0x104000 + dirblock * 8;
+
+    // read the block into the private_data "cache"
+    if(!f->private_data){
+        f->private_data = (ext4_block*) kmalloc(sizeof(ext4_block));
+
+        emmc_seek_sector(dirsector);
+        emmc_read(f->private_data, sizeof(ext4_block));
+    }
+
+    u64 bytes_written = 0;
+    ext4_dir_entry* entry;
+
+    u64 curr_block = dirblock;
+
+    while(bytes_written < count && f->pos < dir_size){
+
+        dirblock = dirnode->i_block[f->pos / block_size];
+        dirsector = 0x104000 + dirblock * 8;
+
+        if(dirblock != curr_block){
+            emmc_seek_sector(dirsector);
+            emmc_read(f->private_data, sizeof(ext4_block));
+            curr_block = dirblock;
+        }
+
+        entry = (char*)f->private_data + (f->pos % block_size);
+
+        // skip unused entries
+        if (entry->inode == 0) {
+            f->pos += entry->rec_len;
+            continue;
+        }
+
+        // TODO: need to verify that the buffer has enough space for the entry to write
+        // if(not enough space) return bytes_written;
+
+        // TODO: copy the data into the ldiren struct
+        ldiren->d_ino = dirblock;
+        ldiren->d_off = f->pos;
+        ldiren->d_reclen = ALIGN_UP(offsetof(linux_dirent64, d_name) + entry->name_len + 1, 8);
+        // ldiren->d_type = 
+        bytes_written += ldiren->d_reclen;
+
+        // copy and null-terminate the name
+        memcpy(ldiren->d_name, entry->name, entry->name_len);
+        ldiren->d_name[entry->name_len] = '\0';
+
+        // move to next entry
+        ldiren = UNSCALED_POINTER_ADD(ldiren, ldiren->d_reclen);
+        f->pos += entry->rec_len;
+    }
+
+    return bytes_written;
+}
+
+u64 sys_lseek(u64 fd, u64 offset, u64 whence, u64, u64, u64){
+    pcb_t* current = get_current();
+
+    if(fd > MAX_OPEN_FILES || !current->fds[fd]){
+        WARNING("File descriptor '%d' is not valid.\n", fd);
+        return -EBADF;
+    }
+
+    ext4_inode* inode = current->fds[fd]->inode;
+
+    if(!inode){
+        WARNING("Attempted to seek on a non-seekable file.\n");
+        return -ESPIPE;
+    }
+
+    u64 file_size = (u64) (inode->i_size_high << 32) | (u64) inode->i_size_lo;
+    i64 signed_pos = (i64) current->fds[fd]->pos;
+    i64 result = 0;
+
+    switch(whence){
+        case SEEK_SET:
+            result = (i64) offset;
+            break;
+        case SEEK_CUR:
+            result = signed_pos + (i64) offset;
+            break;
+        case SEEK_END:
+            result = (i64) file_size + (i64) offset;
+            break;
+        case SEEK_DATA:
+            WARNING("SEEK_DATA not implemented yet.\n");
+            return -EINVAL;
+            break;
+        case SEEK_HOLE:
+            WARNING("SEEK_HOLE not implemented yet.\n");
+            return -EINVAL;
+            break;
+        default:
+            WARNING("Whence '%d' is invalid.\n", whence);
+            return -EINVAL;
+    }
+
+    if(result < 0){
+        WARNING("Cannot assign a negative file position: %d.\n", result);
+        return -EINVAL;
+    }
+
+    current->fds[fd]->pos = result;
+
+    return result;
 }
 
 u64 sys_read(u64 fd, u64 buf, u64 count, u64, u64, u64){
@@ -85,7 +286,7 @@ u64 sys_mmap(u64 addr, u64 len, u64 prot, u64 flags, u64 fd, u64 offset){
     pcb_t* current = get_current();
 
     vma* found_vma = NULL;
-    for (list_head_t* p = current->vmas.next; p != &current->vmas; p = p->next){
+    for (list_head_t* p = current->vmem->vmas.next; p != &current->vmem->vmas; p = p->next){
         vma* v = list_entry(p, vma, list);
 
         // start address lies within an existing VMA
@@ -109,7 +310,7 @@ u64 sys_mmap(u64 addr, u64 len, u64 prot, u64 flags, u64 fd, u64 offset){
         }
 
         found_vma->permissions = prot;
-        list_add(&found_vma->list, &current->vmas);
+        list_add(&found_vma->list, &current->vmem->vmas);
     }else{
         INFO("Attempting to modify existing VMA to fit request...\n");
     }
@@ -120,23 +321,23 @@ u64 sys_mmap(u64 addr, u64 len, u64 prot, u64 flags, u64 fd, u64 offset){
 u64 sys_brk(u64 addr, u64, u64, u64, u64, u64){
     pcb_t* current = get_current();
 
-    u64 brk = current->brk;
+    u64 brk = current->vmem->brk;
 
     // get the heap VMA, if it exists
-    vma* heap_vma = current->heap_vma;
+    vma* heap_vma = current->vmem->heap_vma;
 
     if(!heap_vma){
         INFO("Heap VMA not initialized.\n");
 
         heap_vma = (vma*) kmalloc(sizeof(vma));
 
-        heap_vma->start = current->start_brk;
+        heap_vma->start = current->vmem->start_brk;
         heap_vma->end = brk;
         heap_vma->permissions = VMA_USER | VMA_READ | VMA_WRITE;
 
-        list_add(&heap_vma->list, &current->vmas);
+        list_add(&heap_vma->list, &current->vmem->vmas);
 
-        current->heap_vma = heap_vma;
+        current->vmem->heap_vma = heap_vma;
     }else{
         INFO("Found heap VMA with [0x%x, 0x%x]\n", heap_vma->start, heap_vma->end);
 
@@ -148,7 +349,7 @@ u64 sys_brk(u64 addr, u64, u64, u64, u64, u64){
             return heap_vma->end;
         }
 
-        for (list_head_t* p = current->vmas.next; p != &current->vmas; p = p->next){
+        for (list_head_t* p = current->vmem->vmas.next; p != &current->vmem->vmas; p = p->next){
             vma* v = list_entry(p, vma, list);
 
             if(v == heap_vma) continue;
@@ -172,20 +373,34 @@ u64 sys_munmap(u64 addr, u64 len, u64, u64, u64, u64){
 }
 
 u64 sys_execve(u64 path, u64 argv, u64 envp, u64, u64, u64){
-    char* p = (char*) path;
-    // read binary from path
-    // load binary into program memory
-    // pass in arguments and environment variables
-    // jump back to ELF-defined entry point
-    // if invalid, return -1
     file_t* f = open(path, NULL);
-    if(f){
-        // begin ELF parsing
-        readelf(f);
 
-        profile(&(memprofiler_cfg){ .pid = get_current()->pid });
+    if(!IS_ERR(f)){
+        // begin ELF parsing
+        elf_image im;
+        int err = readelf(f, &im, argv, envp);
+
+        if(err != 0){
+            ERROR("Could not allocate virtual memory for process.\n");
+            // close(f);
+            return err;
+        }
+
+        pcb_t* current = get_current();
+
+        // free_vmem(current->vmem);
+
+        current->vmem = im.vmem;
+
+        trap_frame_t* tf = BASE_TRAPFRAME(current->kernel_stack);
+        tf->sp_el0 = im.userstack;
+        tf->elr_el1 = im.entrypoint;
+        tf->spsr_el1 = 0;
+
+        // memprofiler_result* res;
+        // profile(&(memprofiler_cfg){ .pid = get_current()->pid }, NULL);
         
-        return;
+        return 0;
     }else{
         return -ENOEXEC;
     }
@@ -201,19 +416,26 @@ u64 sys_io_setup(u64, u64, u64, u64, u64, u64){
 }
 
 u64 sys_getcwd(u64 buffer, u64 size, u64, u64, u64, u64){
-    void* thing = (void*)rootfs.root_inode;
-    return 0;
+    pcb_t* current = get_current();
+
+    u64 to_write =  MIN(MAX_PATH, size);
+
+    memcpy(buffer, current->cwd, to_write);
+
+    return to_write;
 }
 
 u64 sys_exit(u64 status, u64, u64, u64, u64, u64){
-    INFO("Current running process number: %d\n", get_current()->pid);
-    reap();
+    pcb_t* current = get_current();
+    INFO("Current running process number: %d\n", current->pid);
+    reap(current);
     return SYS_SUCCESS;
 }
 
 u64 sys_exit_group(u64 status, u64, u64, u64, u64, u64){
-    INFO("Current running process number: %d\n", get_current()->pid);
-    reap();
+    pcb_t* current = get_current();
+    INFO("Current running process number: %d\n", current->pid);
+    reap(current);
     return SYS_SUCCESS;
 }
 
@@ -222,7 +444,7 @@ u64 sys_get_framebuffer(u64, u64, u64, u64, u64, u64){
     return 0;
 }
 
-u64 sys_open(u64 path, u64 flags, u64, u64, u64, u64){
+u64 sys_openat(u64 dirfd, u64 path, u64 flags, u64 mode, u64, u64){
     file_t* fd = (file_t*) check_vfs((char*) path);
     if(fd){
         // requested filedescriptor is a device/from the VFS
@@ -238,7 +460,7 @@ u64 sys_open(u64 path, u64 flags, u64, u64, u64, u64){
     }else{
         // requested file exists on disk
         file_t* f = open((const char*) path, flags);
-        if(!f){
+        if(IS_ERR(f)){
             ERROR("Could not open file.\n");
             return -ENOENT;   
         }else{
@@ -259,16 +481,11 @@ u64 sys_ioctl(u64 fd, u64 cmd, u64 arg, u64, u64, u64){
     if(current->fds[fd] && current->fds[fd]->file_ops->ioctl){
         return current->fds[fd]->file_ops->ioctl(current->fds[fd], cmd, arg);
     }
-}
-
-u64 sys_getc(u64, u64, u64, u64, u64, u64){
-    char c = uart_getc();
-    uart_putc(c);
-    return c;
+    return -ENOTTY;
 }
 
 u64 sys_clone3(u64 cl_args, u64 size, u64, u64, u64, u64){
-    return 0;
+    return sys_fork(cl_args, size, NULL, NULL, NULL, NULL);
 }
 
 u64 sys_pipe2(u64 fd_rets, u64 flags, u64, u64, u64, u64){
@@ -290,8 +507,9 @@ u64 sys_fork(u64, u64, u64, u64, u64, u64){
     // also now need to clone the kstack from the old to the new process
     pcb_t* current = get_current();
 
-    // procalloc
-    pcb_t* newproc = clone_active_proc();
+    // pcb_allocate
+    pcb_t* newproc = pcb_allocate();
+    pcb_init(newproc, current);
 
     // add cloned process to the scheduler
     add_to_schedule(newproc);
@@ -301,39 +519,19 @@ u64 sys_fork(u64, u64, u64, u64, u64, u64){
     // add the new child into the parent's children list
     list_add(&newproc->siblings, &current->children);
 
+    memprofiler_cfg cfg = { .pid = current->pid };
+
 
     DEBUG("Parent process memprofile: \n");
-    profile(&(memprofiler_cfg){ .pid = current->pid });
+    profile(&cfg, NULL);
+
+    cfg.pid = pid;
 
     DEBUG("New child process memprofile: \n");
-    profile(&(memprofiler_cfg){ .pid = pid });
+    profile(&cfg, NULL);
 
     // return child pid
     return pid;
-}
-
-u64 sys_test_mutex(u64, u64, u64, u64, u64, u64){
-
-    mutex_t* m = cacheable_page;
-    if(!cacheable_page){
-        cacheable_page = buddy_alloc(PAGE_SIZE);
-        map(cacheable_page, va_to_pa(cacheable_page), 0, MAP_READ | MAP_WRITE | MAP_CACHE | MAP_KERNEL, L0_TABLE);
-        m = (mutex_t*)cacheable_page;
-        m->owner = MUTEX_UNLOCKED;
-        INIT_LIST_HEAD(&m->wait_list.head);
-    }
-    
-    mutex_acquire(m);
-
-    pcb_t* current = get_current();
-    int pid = current->pid;
-
-    INFO("Process %d acquired the mutex. Spinning for a lil while...\n", pid);
-
-    timer_nanosleep(1000000000);
-    deschedule();
-
-    mutex_release(m);
 }
 
 u64 sys_waitid(u64 pid, u64, u64, u64, u64, u64){
@@ -358,10 +556,73 @@ u64 sys_waitid(u64 pid, u64, u64, u64, u64, u64){
     if(found){
         current->waiting_on = pid;
         while(TRUE){
-            if(child->state == PROCESS_TERMINATED){
-                break;
-            }
+            if(child->state == PROCESS_TERMINATED) break;
             deschedule();  
         }
     }
+}
+
+u64 sys_futex(u64 addr, u64 op, u64 val, u64 utime, u64 addr2, u64 val2){
+    pcb_t* current = get_current();
+
+    u64 cmd = op & 0xFF;
+
+    if(op & 128){
+
+    }else if(op & 256){
+
+    }
+
+
+
+    return 0;
+
+    // EACCES, EFAULT, EINVAL, ENOSYS
+}
+
+u64 sys_scratch(u64, u64, u64, u64, u64, u64){
+    pcb_t* current = get_current();
+
+    size_t offset;
+
+    // get the disk sector corresponding to the root inode
+    u64 root_sector = inode_to_sector(2, &offset);
+
+    // read root sector into memory
+    emmc_seek_sector(root_sector);
+    emmc_read(rootfs.block_buf, sizeof(ext4_block));
+
+    // advance to the offset within the sector provided by inode_to_sector
+    ext4_inode* inode = (ext4_inode*) UNSCALED_POINTER_ADD(rootfs.block_buf, offset);
+
+    // get the inode block 
+    u32 dirblock = inode->i_block[0];
+
+    // convert it to a sector and offset it from the start sector
+    u32 dirsector = 0x104000 + dirblock * 8;
+
+    // read the directory's sector
+    emmc_seek_sector(dirsector);
+    emmc_read(rootfs.block_buf, sizeof(ext4_block));
+
+    // get the inode number for the `bin` folder, then convert it to a sector
+    u64 bin_inode_num = inode_from_directory((ext4_dir_entry*) rootfs.block_buf, "bin");
+    u64 bin_sector = inode_to_sector(bin_inode_num, &offset);
+
+    // seek to the new sector and read it into memory
+    emmc_seek_sector(bin_sector);
+    emmc_read(rootfs.block_buf, sizeof(ext4_block));
+
+    // get the inode for the directory
+    inode = (ext4_inode*) UNSCALED_POINTER_ADD(rootfs.block_buf, offset);
+
+
+    dirblock = inode->i_block[0];
+    dirsector = 0x104000 + dirblock * 8;
+
+    emmc_seek_sector(dirsector);
+    emmc_read(rootfs.block_buf, sizeof(ext4_block));
+
+    // print it out
+    print_dir((ext4_dir_entry*) rootfs.block_buf);
 }

@@ -69,13 +69,16 @@ u64* finish_virtual_mapping(){
     initialize_page_frame_array();
 
     // u64 low_table = READ_SYSREG(ttbr0_el1);
-// TODO: free the low table
+    // TODO: free the low table
     
     L0_TABLE = (u64*) pa_to_va(READ_SYSREG(ttbr1_el1));
 
     // map the peripherals
     u64 flags = MAP_KERNEL | MAP_DEVICE | MAP_WRITE | MAP_READ;
     map(PBASE, va_to_pa(PBASE), 12, flags, (u64) L0_TABLE);
+
+    kernel_log_ready = 1;
+    INFO("Logging enabled\n");
 
     // map GIC peripherals
     u64 gic_virtual = ALIGN_DOWN(GIC_BASE, BLOCK_SIZE);

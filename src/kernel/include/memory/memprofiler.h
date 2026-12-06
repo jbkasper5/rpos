@@ -24,8 +24,13 @@ typedef struct {
     bool summary;     // totals at the end
 } memprofiler_cfg;
 
+typedef struct {
+    u64 pages_free;
+    u64 total_pages;
+} memprofiler_result;
 
-void profile(memprofiler_cfg* cfg);
+
+void profile(memprofiler_cfg* cfg, memprofiler_result* res);
 void ram_profile();
 
 #define __MEMPROFILER_H__
