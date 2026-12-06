@@ -24,7 +24,7 @@ static void halt(){
 
 static bool check_vma(u64 faulting_address, u64 exception_status){
     pcb_t* current = get_current();
-    for (list_head_t* p = current->vmas.next; p != &current->vmas; p = p->next){
+    for (list_head_t* p = current->vmem->vmas.next; p != &current->vmem->vmas; p = p->next){
         vma* v = list_entry(p, vma, list);
         // process v
         // check if the faulting address is contained within the 
@@ -35,7 +35,7 @@ static bool check_vma(u64 faulting_address, u64 exception_status){
                 u64* phys = va_to_pa(buddy_alloc(PAGE_SIZE));
 
                 // map the memory to the process, marking it as a user section
-                map(ALIGN_DOWN(faulting_address, PAGE_SIZE), phys, 0, MAP_USER | v->permissions, current->ttbr);
+                map(ALIGN_DOWN(faulting_address, PAGE_SIZE), phys, 0, MAP_USER | v->permissions, current->vmem->ttbr);
 
                 // zero out the user memory before returning
                 memzero(pa_to_va(phys), PAGE_SIZE);
@@ -52,7 +52,7 @@ static bool check_vma(u64 faulting_address, u64 exception_status){
 
 pte* check_cow(u64 addr){
     pcb_t* current = get_current();
-    pte* page_table = (pte*) current->ttbr;
+    pte* page_table = (pte*) current->vmem->ttbr;
 
     int idx0 = (addr >> 39) & 0x1FF;
     int idx1 = (addr >> 30) & 0x1FF;
@@ -108,7 +108,7 @@ void handle_el0_fault(u64 faulting_address, u64 exception_status){
 
     // list valid vmas 
     DEBUG("VMAs found for process: \n");
-    for (list_head_t* p = current->vmas.prev; p != &current->vmas; p = p->prev){
+    for (list_head_t* p = current->vmem->vmas.prev; p != &current->vmem->vmas; p = p->prev){
 
         // copy parent process VMA into new child VMA list
         vma* v = list_entry(p, vma, list);
@@ -120,7 +120,7 @@ void handle_el0_fault(u64 faulting_address, u64 exception_status){
     }
 
     pte* l3_pte = check_cow(faulting_address);
-    void* current_ttbr = current->ttbr;
+    void* current_ttbr = current->vmem->ttbr;
 
     // if we lie in the VMA and 
     if(l3_pte){

@@ -6,6 +6,8 @@
 #include "uabi/rpos/errno.h"
 #include "types/scalar.h"
 #include "system/process.h"
+#include "filedescriptors/filedescriptors.h"
+#include "macros.h"
 
 #define DELIMITER   '/'
 #define MAX_NAME    255
@@ -47,12 +49,12 @@ ext4_inode* pathname_to_inode(const char* pathname, ext4_inode* startnode){
     return nodeptr;
 }
 
-u64 open(const char* pathname, u32 flags){
+file_t* open(const char* pathname, u32 flags){
     INFO("Opening path '%s'\n", pathname);
 
     if(*pathname == '\0'){
         WARNING("Attempted to open with no path.\n");
-        return -ENOENT;
+        return ERR_PTR(-ENOENT);
     }
 
     ext4_inode* nodeptr = (ext4_inode*) kmalloc(sizeof(ext4_inode));
@@ -70,7 +72,7 @@ u64 open(const char* pathname, u32 flags){
         if(!nodeptr){
             ERROR("Could not resolve cwd from root.\n");
             kfree(nodeptr);
-            return -ENOENT;
+            return ERR_PTR(-ENOENT);
         }
     }
 
@@ -79,10 +81,27 @@ u64 open(const char* pathname, u32 flags){
     if(nodeptr){
         INFO("'%s' resolved successfully.\n", pathname);
         file_t* file = (file_t*) kmalloc(sizeof(file_t));
-        file->file_ops = NULL;
+
+        if(!file){
+            WARNING("No memory left to allocate file.\n");
+            kfree(nodeptr);
+            return ERR_PTR(-ENOMEM);
+        }
+
+        file->file_ops = (fileops_t*) kmalloc(sizeof(fileops_t));
+        if(!file->file_ops){
+            WARNING("No memory left to allocate file operations.\n");
+            kfree(file);
+            kfree(nodeptr);
+            return ERR_PTR(-ENOMEM);
+        }
+
+        // copy the disk operation pointers into the file
+        memcpy(file->file_ops, &disk_ops, sizeof(fileops_t));
+
         file->inode = nodeptr;
         file->private_data = NULL;
-        file->refcount = NULL;
+        file->refcount = 1;
 
         file->pos = 0;
         file->flags = 0;
@@ -91,7 +110,7 @@ u64 open(const char* pathname, u32 flags){
 
     WARNING("Could not resolve path '%s'\n", pathname);
     kfree(nodeptr);
-    return -ENOENT;
+    return ERR_PTR(-ENOENT);
 }
 
 
@@ -236,7 +255,7 @@ u64 read(file_t* file, void* buf, u64 count){
     }
 
     ERROR("Block number exceeds EXT filesystem limits\n");
-    return -1;
+    return ;
 }
 
 

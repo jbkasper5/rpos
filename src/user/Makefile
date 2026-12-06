@@ -292,6 +292,6 @@ asm: all
 	printf "$(BLUE)==> objdump ($(GREEN)$(FLAVOR)$(BLUE): $(OBJDUMP))$(RESET)\n"; \
 	for b in $$TARGETS; do \
 		n=$$(basename "$$b"); \
-		$(OBJDUMP) -d $(if $(SYM),--disassemble="$(SYM)") "$$b" > "dmp/$$n.objdump"; \
-		printf "$(GREEN)==> dmp/%s.objdump$(RESET) (%s lines)\n" "$$n" "$$(wc -l < dmp/$$n.objdump | tr -d ' ')"; \
+		$(OBJDUMP) -d $(if $(SYM),--disassemble="$(SYM)") "$$b" > "dmp/$$n.S"; \
+		printf "$(GREEN)==> dmp/%s.S$(RESET) (%s lines)\n" "$$n" "$$(wc -l < dmp/$$n.S | tr -d ' ')"; \
 	done

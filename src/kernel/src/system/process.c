@@ -32,8 +32,10 @@ static void* initialize_proc_kstack(){
     return (void*) kstack;
 }
 
-static void set_state(pcb_t* pcb, enum PROC_STATE state){
+void set_state(pcb_t* pcb, enum PROC_STATE state){
+    spinlock_acquire(&pcb->lock);
     pcb->state = state;
+    spinlock_release(&pcb->lock);
 }
 
 u32 generate_pid(){
@@ -57,6 +59,30 @@ void procreap(pcb_t* proc){
     kfree(proc);
 
     return TRUE;
+}
+
+proc_virt_mem_t* vmem_alloc(bool with_ttbr){
+    // allocate virtual memory structure
+    proc_virt_mem_t* vmem = kmalloc(sizeof(proc_virt_mem_t));
+    if(!vmem){
+        ERROR("No memory left to allocate virtual memory metadata.\n");
+        return NULL;
+    }
+    memset(vmem, 0, sizeof(proc_virt_mem_t));
+
+    if(with_ttbr){
+        vmem->ttbr = buddy_alloc_pt();
+        if(!vmem->ttbr){
+            ERROR("No memory left to allocate new ttbr.\n");
+            kfree(vmem);
+            return NULL;
+        }
+    }
+
+    // initialize the VMA list
+    INIT_LIST_HEAD(&vmem->vmas);
+
+    return vmem;
 }
 
 pcb_t* pcb_allocate(){
@@ -83,9 +109,6 @@ pcb_t* pcb_allocate(){
     INIT_LIST_HEAD(&process->proclist);
     INIT_LIST_HEAD(&process->runqueue);
 
-    // initialize the VMA list
-    INIT_LIST_HEAD(&process->vmas);
-
     // not waiting on anyone by default
     process->waiting_on = WAITING_NONE;
 
@@ -98,6 +121,8 @@ pcb_t* pcb_allocate(){
         return NULL;
     }
 
+    spinlock_init(&process->lock);
+
     // mark the process as uninitialized
     set_state(process, PROCESS_UNINITIALIZED);
 
@@ -105,17 +130,14 @@ pcb_t* pcb_allocate(){
 }
 
 static int initialize_from_pcb(pcb_t* proc, pcb_t* cloneproc){
-    proc->ttbr = (u64) clone_virtual_memory((pte*) cloneproc->ttbr);
-    if(!proc->ttbr){
+    proc->vmem = vmem_alloc(FALSE);
+    proc->vmem->ttbr = (u64) clone_virtual_memory((pte*) cloneproc->vmem->ttbr);
+    if(!proc->vmem->ttbr){
         ERROR("Could not copy virtual memory.\n");
         return -ENOMEM;
     }
 
-    proc->cwd = (char*) kmalloc(MAX_PATH);
-    if(!proc->cwd){
-        ERROR("Could not allocate cwd buffer.\n");
-        return -ENOMEM;
-    }
+    memcpy(proc->cwd, cloneproc->cwd, MAX_PATH);
 
     trap_frame_t* clone_tf = BASE_TRAPFRAME(cloneproc->kernel_stack);
     trap_frame_t* proc_tf = BASE_TRAPFRAME(proc->kernel_stack);
@@ -134,23 +156,30 @@ static int initialize_from_pcb(pcb_t* proc, pcb_t* cloneproc){
     }
 
     // iterate over parent VMAs and copy then into the new process
-    for (list_head_t* p = cloneproc->vmas.prev; p != &cloneproc->vmas; p = p->prev){
+    for (list_head_t* p = cloneproc->vmem->vmas.prev; p != &cloneproc->vmem->vmas; p = p->prev){
 
         // copy parent process VMA into new child VMA list
         vma* v = list_entry(p, vma, list);
         vma* new_vma = (vma*) kmalloc(sizeof(vma));
         if(!new_vma) panic();
         memcpy(new_vma, v, sizeof(vma));
-        list_add(&new_vma->list, &proc->vmas);
+
+        // reset the processes heap_vma 
+        if(v == cloneproc->vmem->heap_vma) proc->vmem->heap_vma = new_vma;
+
+        list_add(&new_vma->list, &proc->vmem->vmas);
     }
 
-    proc->start_brk = cloneproc->start_brk;
-    proc->brk = cloneproc->brk;
+    proc->vmem->start_brk = cloneproc->vmem->start_brk;
+    proc->vmem->brk = cloneproc->vmem->brk;
 
     // set the parent
     proc->parent = cloneproc;
 }
 
+/// @brief Initialize an empty PCB, setting up standard 3 io file descriptors, allocating ttbr, and setting cwd to root
+/// @param proc The empty process pointer to populate
+/// @return TRUE on success, -E error code on failure
 static int initialize_fresh(pcb_t* proc){
     file_t* stdin_f  = kmalloc(sizeof(file_t));
     if(!stdin_f){
@@ -179,17 +208,20 @@ static int initialize_fresh(pcb_t* proc){
     proc->fds[STDERR] = stderr_f;
 
     proc->parent = get_current();
-    proc->ttbr = buddy_alloc_pt();
-    if(!proc->ttbr){
-        ERROR("Could not allocate fresh TTBR0\n");
-        return -ENOMEM;
-    }
+    
+    // if we're not forking from a process, assign the cwd to the root
+    proc->cwd[0] = '/';
+    proc->cwd[1] = '\0';
 
     return TRUE;
 }
 
 void pcb_init(pcb_t* pcb, pcb_t* cloneproc){
+
+    // via clone()
     if(cloneproc) initialize_from_pcb(pcb, cloneproc);
+
+    // via exec()
     else initialize_fresh(pcb);
 
     // tf->sp_el0 = USER_STACK_TOP - 16;
@@ -198,7 +230,7 @@ void pcb_init(pcb_t* pcb, pcb_t* cloneproc){
 }
 
 
-u64 ustack_alloc(pcb_t* proc, u64 argv){
+u64 ustack_alloc(proc_virt_mem_t* vmem, u64 argv){
     // 2 MiB stack
     u32 stack_size = PAGE_SIZE << 9;
 
@@ -210,14 +242,14 @@ u64 ustack_alloc(pcb_t* proc, u64 argv){
     // make it RW
     stack_vma->permissions = (VMA_READ | VMA_WRITE);
 
-    list_add(&stack_vma->list, &proc->vmas);
+    list_add(&stack_vma->list, &vmem->vmas);
 
     // allocate a physical page for the argument list
     u64 page = buddy_alloc(PAGE_SIZE);
 
     // BUG: maybe should use memzero idk
     memset((void*) page, 0, PAGE_SIZE);
-    map(USER_STACK_TOP - PAGE_SIZE, va_to_pa(page), 0, MAP_USER | stack_vma->permissions, proc->ttbr);
+    map(USER_STACK_TOP - PAGE_SIZE, va_to_pa(page), 0, MAP_USER | stack_vma->permissions, vmem->ttbr);
 
     // resolve the arguments and copy them into the stack
     char** args = (char**) argv;

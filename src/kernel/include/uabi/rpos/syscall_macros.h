@@ -27,15 +27,17 @@
 #define SYS_PIPE2                   59
 
 #define SYS_GETDENTS64              61
-
+#define SYS_LSEEK                   62
 #define SYS_READ                    63
 #define SYS_WRITE                   64
-
+#define SYS_READV                   65
 #define SYS_WRITEV                  66
 
 #define SYS_EXIT                    93
 #define SYS_EXIT_GROUP              94
 #define SYS_WAITID                  95
+
+#define SYS_FUTEX                   98
 
 #define SYS_NANOSLEEP               101
 

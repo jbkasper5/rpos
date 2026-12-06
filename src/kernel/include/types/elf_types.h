@@ -280,4 +280,10 @@ typedef struct {
 	u64	p_align;
 } elf64_program_header;
 
+typedef struct {
+    u64 entrypoint;
+    u64 userstack;
+    proc_virt_mem_t* vmem;
+} elf_image;
+
 #endif

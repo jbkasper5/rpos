@@ -6,6 +6,7 @@
 #include "types/disk_types.h"
 #include "types/filesystem_types.h"
 #include "types/virtual_memory_types.h"
+#include "synchronization/spinlock.h"
 
 #define MAX_PROCESSES 64
 #define MAX_OPEN_FILES 32
@@ -46,8 +47,6 @@ enum EXIT_STATUS{
 typedef struct pcb_s {
     u64 kernel_stack;
 
-    u64 ttbr;
-
     enum PROC_STATE state;
     enum EXIT_STATUS exit_status;
 
@@ -63,12 +62,11 @@ typedef struct pcb_s {
 
     char* cwd;
 
-    list_head_t vmas;
-
-    u64 brk;
-    u64 start_brk;
-
     vma* heap_vma;
+
+    proc_virt_mem_t* vmem;       // all virtual memory information
+
+    raw_spinlock_t lock;
 
     file_t* fds[MAX_OPEN_FILES];
     // file structure information

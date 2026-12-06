@@ -9,6 +9,7 @@
 #include "memory/mmap.h"
 #include "types/kernel_types.h"
 #include "memory/memprofiler.h"
+#include "filesystem/elf.h"
 
 extern void ret_from_fork();
 
@@ -49,7 +50,7 @@ static void pre_context_switch(pcb_t* newproc, void* old_sp_buffer){
     u64 new_sp = newproc->kernel_stack;
 
     // get new base L0 table
-    u64 new_ttbr = newproc->ttbr;
+    u64 new_ttbr = newproc->vmem->ttbr;
 
     // switch current process
     set_current(newproc);
@@ -58,7 +59,7 @@ static void pre_context_switch(pcb_t* newproc, void* old_sp_buffer){
     prime_physical_timer();
 
     // set process to running
-    newproc->state = PROCESS_RUNNING;
+    set_state(newproc, PROCESS_RUNNING);
 
     // switch (and convert virtual table addr to physical, since TTBR needs the physical)
     context_switch(new_sp, old_sp_buffer, va_to_pa(new_ttbr));
@@ -83,10 +84,6 @@ void scheduler_init(){
 
     memcpy(idle_proc->cwd, ROOT_PATH, MAX_PATH);
 
-    idle_proc->ttbr = NULL;
-
-    idle_proc->state = PROCESS_READY;
-
     trap_frame_t* tf = BASE_TRAPFRAME(idle_proc->kernel_stack);
 
     // process 0 is the idle proc
@@ -97,6 +94,12 @@ void scheduler_init(){
 
     // set up the idle proc to run in EL1 with interrupts enabled
     tf->spsr_el1 = 0x345;
+
+    // give it a blank vmem for context switching
+    idle_proc->vmem = vmem_alloc(TRUE);
+
+    set_state(idle_proc, PROCESS_READY);
+    set_state(progenitor_proc, PROCESS_READY);
 }
 
 void scheduler(){
@@ -142,7 +145,7 @@ void scheduler(){
     // remove the new process from the runqeue since it's getting scheduled in
     if(newproc->pid != 0) list_remove(&newproc->runqueue);
     if(active_process->state == PROCESS_RUNNING){
-        active_process->state = PROCESS_READY;
+        set_state(active_process, PROCESS_READY);
 
         // add the active process back to the runqueue since it's getting scheduled out
         if(active_process->pid != 0) list_add(&active_process->runqueue, &runqueue);
@@ -155,7 +158,7 @@ void start_scheduler(){
     // starts as the idle proc
     pcb_t* current = get_current();
 
-    current->state = PROCESS_RUNNING;
+    set_state(current, PROCESS_RUNNING);
 
     set_current(current);
 
@@ -163,7 +166,7 @@ void start_scheduler(){
     list_remove(&current->runqueue);
     
     // trapframe: 0xffff80003fff1ee0
-    drop_to_user(BASE_TRAPFRAME(current->kernel_stack), va_to_pa(current->ttbr));
+    drop_to_user(BASE_TRAPFRAME(current->kernel_stack), va_to_pa(current->vmem->ttbr));
 }
 
 void deschedule(){
@@ -172,7 +175,7 @@ void deschedule(){
 
     // remove the current from the runqueue before invoking the scheduler
     if(current->state == PROCESS_RUNNING){
-        current->state = PROCESS_BLOCKED;
+        set_state(current, PROCESS_BLOCKED);
         list_remove(&current->runqueue);
     }
     
@@ -181,40 +184,47 @@ void deschedule(){
 
 void reschedule(pcb_t* proc){
     // DEBUG("Rescheduling %d\n", proc->pid);
-    proc->state = PROCESS_READY;
+    set_state(proc, PROCESS_READY);
     list_add(&proc->runqueue, &runqueue);
 }
 
 void add_to_schedule(pcb_t* proc){
-    proc->state = PROCESS_READY;
+    set_state(proc, PROCESS_READY);
     list_add(&proc->proclist, &proclist);
     list_add(&proc->runqueue, &runqueue);
     n_processes++;
 }
 
+void remove_from_schedule(pcb_t* proc){
+    list_remove(&proc->proclist);
+    list_remove(&proc->runqueue);
+
+}
+
 // placeholder for now
-void reap(){
-    pcb_t* current = get_current();
-
+void reap(pcb_t* proc){
     // mark the process as terminated
-    current->state = PROCESS_TERMINATED;
+    set_state(proc, PROCESS_TERMINATED);
 
-    pcb_t* parent = current->parent;
+    // remove it from the scheduler
+    remove_from_schedule(proc);
 
-    if(parent->waiting_on == current->pid || parent->waiting_on == WAITING_ALL){
-        parent->state = PROCESS_READY;
-        list_add(&parent->runqueue, &runqueue);
+    pcb_t* parent = proc->parent;
+
+    // if the parent was waiting on this process, reschedule the parent
+    if(parent->waiting_on == proc->pid || parent->waiting_on == WAITING_ALL){
+        reschedule(parent);
     }
 
     // reap the process' cwd buffer
-    kfree(current->cwd);
+    kfree(proc->cwd);
 
     // reap the process' vmas
     vma* v = NULL;
-    list_head_t* p = current->vmas.next;
+    list_head_t* p = proc->vmem->vmas.next;
 
     // free all the VMAs belonging to the process
-    while(p != &current->vmas){
+    while(p != &proc->vmem->vmas){
         v = list_entry(p, vma, list);
         p = p->next;
         kfree(v);
@@ -222,28 +232,27 @@ void reap(){
 
     // reap the process' file descriptors
     for(int i = 0; i < MAX_OPEN_FILES; i++){
-        if(!current->fds[i]) continue;
-        if(!--current->fds[i]->refcount){
-            if(current->fds[i]->file_ops->close){
-                current->fds[i]->file_ops->close(current->fds[i]);
+        if(!proc->fds[i]) continue;
+        if(!--proc->fds[i]->refcount){
+            if(proc->fds[i]->file_ops->close){
+                proc->fds[i]->file_ops->close(proc->fds[i]);
             }
-
-            kfree(current->fds[i]);
+            kfree(proc->fds[i]);
         }
     }
 
     // TODO: re-parent all the children to this process' parent
-
+    memprofiler_result res1, res2;
+    memprofiler_cfg cfg = { .pid = proc->pid };
 
     // before + after check of the memory
-    profile(&(memprofiler_cfg){ .pid = current->pid });
+    profile(&cfg, &res1);
 
-    reap_virtual_memory(current->ttbr, 0);
+    reap_virtual_memory(proc->vmem->ttbr, 0);
 
-    profile(&(memprofiler_cfg){ .pid = current->pid });
+    profile(&cfg, &res2);
 
     scheduler();
-    // reap the rest of the process, clean up memory, notify any parents/children, etc.
 }
 
 extern TEST_FN void user();
@@ -256,7 +265,7 @@ void add_test_section_to_scheduler(){
     u64 test_size = get_test_size();
     u16 order = log2_pow2(test_size / 4096);
 
-    map(test_virt, test_phys, order, MAP_USER | MAP_READ | MAP_EXEC, proc->ttbr);
+    map(test_virt, test_phys, order, MAP_USER | MAP_READ | MAP_EXEC, proc->vmem->ttbr);
 
     // write the return pointer into the user stack
     trap_frame_t* tf = BASE_TRAPFRAME(proc->kernel_stack);
@@ -266,19 +275,31 @@ void add_test_section_to_scheduler(){
 }
 
 void add_shell_to_scheduler(){
-    // allocate first process with NULL pointer, will be handled by the elf read
-    pcb_t* pcb = pcb_allocate();
-
-    // initialize the PCB as a fresh process
-    pcb_init(pcb, NULL);
-    set_current(pcb);
-
     // open the main user binary, for now a simple shell, later a desktop or something
     file_t* f = open("/bin/jsh", NULL);
 
+    pcb_t* pcb = pcb_allocate();
+    pcb_init(pcb, NULL);
+
     // read shell into memory
-    readelf(f, NULL, NULL);
+    elf_image im;
+    int err = readelf(f, &im, NULL, NULL);
+    if(err != 0){
+        ERROR("Could not create new process.\n");
+        panic();
+    }
+
+    // set return values out of the kernel
+    trap_frame_t* tf = BASE_TRAPFRAME(pcb->kernel_stack);
+    tf->sp_el0 = im.userstack;
+    tf->elr_el1 = im.entrypoint;
+    tf->spsr_el1 = 0;
+
+    pcb->vmem = im.vmem;
 
     // add it to the schedule
     add_to_schedule(pcb);
+
+    // make it the current process
+    set_current(pcb);
 }

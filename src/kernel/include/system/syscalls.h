@@ -15,8 +15,10 @@ u64 sys_chdir(u64 filename, u64, u64, u64, u64, u64);
 u64 sys_getcwd(u64 buffer, u64 size, u64, u64, u64, u64);
 u64 sys_io_setup(u64, u64, u64, u64, u64, u64);
 u64 sys_write(u64 fd, u64 buf, u64 count, u64, u64, u64);
+u64 sys_readv(u64 fd, u64 vec,	u64 vlen, u64, u64, u64);
 u64 sys_writev(u64 fd, u64 vec,	u64 vlen, u64, u64, u64);
 u64 sys_getdents64(u64 fd, u64 dirent, u64 count, u64, u64, u64);
+u64 sys_lseek(u64 fd, u64 offset, u64 whence, u64, u64, u64);
 u64 sys_read(u64 fd, u64 buf, u64 count, u64, u64, u64);
 u64 sys_nanosleep(u64 ns, u64, u64, u64, u64, u64);
 u64 sys_getpid(u64, u64, u64, u64, u64, u64);
@@ -28,6 +30,7 @@ u64 sys_munmap(u64 addr, u64 len, u64, u64, u64, u64);
 u64 sys_clone3(u64 cl_args, u64 size, u64, u64, u64, u64);
 u64 sys_execve(u64 path, u64 argv, u64 envp, u64, u64, u64);
 u64 sys_waitid(u64 pid, u64, u64, u64, u64, u64);
+u64 sys_futex(u64 addr, u64 op, u64 val, u64 utime, u64 addr2, u64 val2);
 u64 sys_exit(u64 status, u64, u64, u64, u64, u64);
 u64 sys_exit_group(u64 status, u64, u64, u64, u64, u64);
 u64 sys_get_framebuffer(u64, u64, u64, u64, u64, u64);
@@ -45,8 +48,10 @@ syscall_fn_t syscall_table[SYS_MAX] = {
     [SYS_IO_SETUP]          = sys_io_setup,
     [SYS_OPENAT]            = sys_openat,
     [SYS_WRITE]             = sys_write,
+    [SYS_READV]             = sys_readv,
     [SYS_WRITEV]            = sys_writev,
     [SYS_GETDENTS64]        = sys_getdents64,
+    [SYS_LSEEK]             = sys_lseek,
     [SYS_READ]              = sys_read,
     [SYS_MMAP]              = sys_mmap,
     [SYS_BRK]               = sys_brk,

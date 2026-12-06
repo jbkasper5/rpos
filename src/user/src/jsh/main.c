@@ -39,7 +39,7 @@ int main(int argc, char** argv){
     int* test = (int*) malloc(sizeof(int) * 32);
     if(test){
         *test = 100;
-        printf("Used malloc yippee (test = 0x%ls, *test = %d)\n", test, *test);   
+        printf("Used malloc yippee (test = %p, *test = %d)\n", test, *test);   
     }else{
         printf("Malloc failed :_(\n");
     }

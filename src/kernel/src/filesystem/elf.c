@@ -2,12 +2,16 @@
 #include "system/entry.h"
 #include "types/kernel_types.h"
 #include "utils/utils.h"
+#include "uabi/rpos/errno.h"
 
 extern void do_user_things();
 extern void switch_user_tlb(u64);
 
-void readelf(file_t* file, u64 argv, u64 envp){
-    // TODO: user pages need to be mapped as single pages, not as large blocks
+int readelf(file_t* file, elf_image* ret, u64 argv, u64 envp){
+    proc_virt_mem_t* vmem = vmem_alloc(TRUE);
+    if(!vmem) return -ENOMEM;
+
+    u64 new_proc_l0 = vmem->ttbr;
 
     ext4_block* block = (ext4_block*) kmalloc(sizeof(ext4_block));
     read(file, block, sizeof(ext4_block));
@@ -18,10 +22,8 @@ void readelf(file_t* file, u64 argv, u64 envp){
     // check magic
     if(magic != ELF_MAGIC){
         ERROR("File is not an ELF executable.\n");
-        return;
+        return -ENOEXEC;
     }
-
-    pcb_t* current = get_current();
 
     INFO("ELF Header:\n");
     INFO("  Type: %d\n", header->e_type);
@@ -41,19 +43,8 @@ void readelf(file_t* file, u64 argv, u64 envp){
     u32 section_header_count = header->e_shnum;
     u32 string_table_section_header = header->e_shstrndx;
 
-    // allocate process metadata
-    // should now have a valid L0 page table and stack
-    // pcb_t* process = pcb_allocate((u64) header->e_entry);
-
-    u64* new_proc_l0 = buddy_alloc_pt();
-
-    // switch over ttbr
-    u64* old_ttbr = current->ttbr;
-
-    current->ttbr = new_proc_l0;
-
     // need to keep the current TTBR in the register so that argv is still reachable
-    u64 user_stack = ustack_alloc(current, argv);           // SP_EL0
+    u64 user_stack = ustack_alloc(vmem, argv);           // SP_EL0
     
     // switch to new user virtual memory, also flushes TLB
     switch_user_tlb(va_to_pa(new_proc_l0));
@@ -95,6 +86,9 @@ void readelf(file_t* file, u64 argv, u64 envp){
             // allocate physical block to contain the data we wish to store
             phys_block = buddy_alloc(PAGE_SIZE);
 
+            // zero the user page
+            memset((void*) phys_block, 0, PAGE_SIZE);
+
             // map physical block into user memory page by page
             map((program_header->p_vaddr + (j * PAGE_SIZE)), va_to_pa(phys_block), 0, MAP_USER | MAP_READ | MAP_WRITE, new_proc_l0);
        }
@@ -118,20 +112,17 @@ void readelf(file_t* file, u64 argv, u64 envp){
         program_header++;
     }
 
-    // TODO: reap stale VMAs
-
-    // read trapframe to set the new process proper PC/SP/SPSR
-    trap_frame_t* trapframe = BASE_TRAPFRAME(current->kernel_stack);
-
-    trapframe->sp_el0 = user_stack;          // SP_EL0
-    trapframe->elr_el1 = header->e_entry;                       // ELR_EL1
-    trapframe->spsr_el1 = 0x0;                               // SPSR
-
-    // reap the virtual memory for the abandoned process state
-    reap_virtual_memory(old_ttbr, 0);
+    ret->userstack = user_stack;          // SP_EL0
+    ret->entrypoint = header->e_entry;                       // ELR_EL1
 
     // copy the brk value over to the PCB. Make sure on proc init start_brk and brk are the same
     // brk grows separately from start_brk based on heap allocation
-    current->start_brk = start_brk;
-    current->brk = start_brk;
+    vmem->start_brk = start_brk;
+    vmem->brk = start_brk;
+
+    // set the virtual memory return value
+    ret->vmem = vmem;
+
+    // return 0 on success
+    return 0;
 }

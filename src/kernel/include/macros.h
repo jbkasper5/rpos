@@ -81,6 +81,11 @@ extern bool kernel_log_ready;
     _v;                                                      \
 })
 
+#define MAX_ERRNO       4095
+#define IS_ERR(ptr)     ((u64)(ptr) >= (u64) - MAX_ERRNO)
+#define PTR_ERR(ptr)    ((i64)(ptr))
+#define ERR_PTR(err)    ((void*)(i64)(err))
+
 extern void panic();
 extern u64 pa_to_va(u64 pa);
 extern u64 va_to_pa(u64 va);

@@ -8,7 +8,7 @@ typedef struct PACKED {
     u8 sector : 6;
     u8 cylinder_hi : 2;
     u8 cylinder_lo;
-} chs_address ;
+} chs_address;
 
 typedef struct PACKED {
     u8 status;
@@ -28,6 +28,30 @@ typedef struct PACKED {
 typedef struct {
     u8 data[512];
 } sector;
+
+typedef enum IMODE{
+    S_IXOTH     = (1ULL << 0),
+    S_IWOTH     = (1ULL << 1),
+    S_IROTH     = (1ULL << 2),
+    S_IXGRP     = (1ULL << 3),
+    S_IWGRP     = (1ULL << 4),
+    S_IRGRP     = (1ULL << 5),
+    S_IXUSR     = (1ULL << 6),
+    S_IWUSR     = (1ULL << 7),
+    S_IRUSR     = (1ULL << 8),
+    S_ISVTX     = (1ULL << 9),
+    S_ISGID     = (1ULL << 10),
+    S_ISUID     = (1ULL << 11),
+
+    // mutuall exclusive file types
+    S_IFIFO     = 0x1000, // FIFO
+    S_IFCHR     = 0x2000, // Character device
+    S_IFDIR     = 0x4000, // Directory
+    S_IFBLK     = 0x6000, // Block device
+    S_IFREG     = 0x8000, // Regular File
+    S_IFLNK     = 0xA000, // Symlink
+    S_IFSOCK    = 0xC000, // Socket
+};
 
 typedef struct {
     char filename[8];
