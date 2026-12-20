@@ -33,28 +33,9 @@ static void walk_virtual_memory(pte* parent_table, u8 level){
     return;
 }
 
-static void profile_pid(u64 pid){
-    if(list_empty(&proclist)){
-        ERROR("Could not find pid '%d' to profile.\n", pid);
-    }
-
-    pcb_t* proc = NULL;
-
-    // iterate over processes to match pids
-    for (list_head_t* p = proclist.next; p != &proclist; p = p->next){
-        pcb_t* lp = list_entry(p, pcb_t, proclist);
-        if(lp->pid == pid){
-            proc = lp;
-            break;
-        }
-    }
-
-    if(!proc){
-        ERROR("Could not find pid '%d' to profile.\n", pid);
-    }else{
-        kprintf("Profiling memory starting from L0 '0x%x'\n", proc->vmem->ttbr);
-        walk_virtual_memory((pte*) proc->vmem->ttbr, 0);
-    }
+static void profile_pcb(pcb_t* pcb){
+    DEBUG("Profiling memory for pid %d (0x%x) starting from L0 '0x%x'\n", pcb->pid, pcb, pcb->vmem->ttbr);
+    walk_virtual_memory((pte*) pcb->vmem->ttbr, 0);
 }
 
 static void get_percent_free(memprofiler_result* res){
@@ -81,7 +62,7 @@ static void get_percent_free(memprofiler_result* res){
 
 
 void profile(memprofiler_cfg* cfg, memprofiler_result* res){
-    if(cfg->pid) profile_pid(cfg->pid);
+    if(cfg->pcb) profile_pcb(cfg->pcb);
 
     page_frame_t* base = (page_frame_t*) page_frame_array_start();
     page_frame_t* base_end = (page_frame_t*) page_frame_array_end();

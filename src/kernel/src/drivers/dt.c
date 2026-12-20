@@ -23,7 +23,7 @@ static u32* parse_property(fdt_header* header, u32* property){
 
     char* strtable = UNSCALED_POINTER_ADD(header, header->off_dt_strings);
 
-    INFO("\t%s: len = %d\n", strtable + prop.nameoff, prop.len);
+    DEBUG("\t%s: len = %d\n", strtable + prop.nameoff, prop.len);
 
     int skip = ALIGN_UP(prop.len, 4) + sizeof(fdt_property);
     return UNSCALED_POINTER_ADD(property, skip);
@@ -31,7 +31,7 @@ static u32* parse_property(fdt_header* header, u32* property){
 
 static u32* parse_node(fdt_header* header, u32* ptr){
     char* nodename = (char*) ptr;
-    INFO("Node: \e[34m%s\e[0m\n", nodename);
+    DEBUG("Node: \e[34m%s\e[0m\n", nodename);
 
     // align ptr to a 4 byte value after parsing the name
     ptr = UNSCALED_POINTER_ADD(ptr, ALIGN_UP(strlen(nodename), 4));
@@ -86,17 +86,17 @@ void device_tree_init(){
         header->size_dt_strings = swap_endianness_32(header->size_dt_strings);
         header->size_dt_struct = swap_endianness_32(header->size_dt_struct);
 
-        INFO("Parsed header: \n");
-        INFO("\tmagic: 0x%x\n", header->magic);
-        INFO("\tsize: 0x%x\n", header->totalsize);
-        INFO("\toff_dt_struct: 0x%x\n", header->off_dt_struct);
-        INFO("\toff_dt_strings: 0x%x\n", header->off_dt_strings);
-        INFO("\toff_mem_rsvmap: 0x%x\n", header->off_mem_rsvmap);
-        INFO("\tversion: 0x%x\n", header->version);
-        INFO("\tlast_comp_version: 0x%x\n", header->last_comp_version);
-        INFO("\tboot_cpuid_phys: 0x%x\n", header->boot_cpuid_phys);
-        INFO("\tsize_dt_strings: 0x%x\n", header->size_dt_strings);
-        INFO("\tsize_dt_struct: 0x%x\n", header->size_dt_struct);
+        DEBUG("Parsed header: \n");
+        DEBUG("\tmagic: 0x%x\n", header->magic);
+        DEBUG("\tsize: 0x%x\n", header->totalsize);
+        DEBUG("\toff_dt_struct: 0x%x\n", header->off_dt_struct);
+        DEBUG("\toff_dt_strings: 0x%x\n", header->off_dt_strings);
+        DEBUG("\toff_mem_rsvmap: 0x%x\n", header->off_mem_rsvmap);
+        DEBUG("\tversion: 0x%x\n", header->version);
+        DEBUG("\tlast_comp_version: 0x%x\n", header->last_comp_version);
+        DEBUG("\tboot_cpuid_phys: 0x%x\n", header->boot_cpuid_phys);
+        DEBUG("\tsize_dt_strings: 0x%x\n", header->size_dt_strings);
+        DEBUG("\tsize_dt_struct: 0x%x\n", header->size_dt_struct);
 
         parse_device_tree(header);
     }

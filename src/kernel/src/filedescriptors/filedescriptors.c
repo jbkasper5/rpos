@@ -31,15 +31,7 @@ int pipe_read(struct file_s* file, char* buf, u64 count){
     // use file->pos to read from the pipe
     pipe_data_t* pipe_data = (pipe_data_t*) file->private_data;
     
-    DEFINE_WAIT(waitqueue_entry);
-
-    // buffer is empty, nothing to read
-    while (pipe_data->head == pipe_data->tail){
-        if(list_empty(&pipe_data->rd_wait.head)){
-            list_add(&waitqueue_entry.entry, &pipe_data->rd_wait.head);
-        }
-        deschedule();
-    }
+    wait_event(pipe_data->rd_wait, pipe_data->head != pipe_data->tail);
 
     /* How much is available, capped by what the caller asked for. */
     u32 avail   = pipe_data->head - pipe_data->tail;
@@ -158,7 +150,7 @@ int i2c_open(file_t* fd){
     #define SDA_GPIO    2
     #define SCL_GPIO    3
 
-    INFO("Opening i2c file...\n");
+    DEBUG("Opening i2c file...\n");
 
     // enable the I2C pins and set them to Alt0
     gpio_pin_enable(SDA_GPIO);
@@ -169,7 +161,7 @@ int i2c_open(file_t* fd){
     REGS_BSC1->c.bits.i2cen = 1;
     REGS_BSC1->div.bits.cdiv = 1500;
 
-    INFO("GPIO confiured.\n");
+    DEBUG("GPIO confiured.\n");
 }
 
 int i2c_read(file_t* fd, const char* buf, u64 count){
@@ -177,7 +169,7 @@ int i2c_read(file_t* fd, const char* buf, u64 count){
         WARNING("Attempted I2C read on NULL buffer address\n");
         return 0;
     }
-    INFO("Reading i2c file...\n");
+    DEBUG("Reading i2c file...\n");
 
     REGS_BSC1->a.bits.addr = (u8)(uintptr_t) fd->private_data;
 }
@@ -202,7 +194,7 @@ static u32 transfer_block(char* buf, u64 count){
     // wait for the transfer to complete
     while (!REGS_BSC1->s.bits.done);
 
-    INFO("Transfer complete status: 0x%x\n", REGS_BSC1->s.bits.err);
+    DEBUG("Transfer complete status: 0x%x\n", REGS_BSC1->s.bits.err);
 
     return REGS_BSC1->s.bits.err;
 }
@@ -244,7 +236,7 @@ int i2c_write(file_t* fd, char* buf, u64 count){
 }
 
 int i2c_ioctl(file_t* fd, u64 cmd, u64 arg){
-    INFO("IOCTL request for i2c file...\n");
+    DEBUG("IOCTL request for i2c file...\n");
     switch(cmd){
         case I2C_SLAVE:
             fd->private_data = (void*) arg;   // stash the 7-bit addr

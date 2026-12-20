@@ -8,6 +8,7 @@ static void commandline(){
 
     char buf[1024];
     char* cmdptr = (char*) &buf;
+    printf("> ");
     while(true){
         read(fd, cmdptr, 1);
         char c = *cmdptr;
@@ -15,6 +16,7 @@ static void commandline(){
             *cmdptr = '\0';
             parse_command(buf);
             cmdptr = buf;
+            printf("> ");
         }else if(c == 0x7F){
             // 0x7F is the backspace code
             cmdptr = MAX(cmdptr - 1, buf);
@@ -45,6 +47,5 @@ int main(int argc, char** argv){
     }
 
     commandline();
-    syscall(SYS_EXIT_GROUP);
     return 0;
 }

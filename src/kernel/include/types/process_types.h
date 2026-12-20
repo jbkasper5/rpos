@@ -7,6 +7,7 @@
 #include "types/filesystem_types.h"
 #include "types/virtual_memory_types.h"
 #include "synchronization/spinlock.h"
+#include "types/wait_types.h"
 
 #define MAX_PROCESSES 64
 #define MAX_OPEN_FILES 32
@@ -16,6 +17,8 @@ enum PROC_STATE{
     PROCESS_READY,
     PROCESS_RUNNING,
     PROCESS_TERMINATED,
+    PROCESS_EXITING,
+    PROCESS_ZOMBIE,
     PROCESS_UNINITIALIZED,
 };
 
@@ -50,8 +53,8 @@ typedef struct pcb_s {
     enum PROC_STATE state;
     enum EXIT_STATUS exit_status;
 
-    u32 pid;
-    u32 waiting_on;
+    pid_t pid;
+    pid_t waiting_on;
 
     list_head_t proclist;
     list_head_t runqueue;
@@ -59,6 +62,8 @@ typedef struct pcb_s {
     struct pcb_s* parent;
     list_head_t children;
     list_head_t siblings;
+
+    wait_queue_head_t child_wait;
 
     char* cwd;
 

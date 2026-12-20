@@ -13,11 +13,13 @@
 #include "memory/memprofiler.h"
 #include "types/filesystem_types.h"
 #include "types/kernel_types.h"
+#include "synchronization/wait.h"
 
 #include "uabi/rpos/ioctls.h"
 #include "uabi/rpos/mman.h"
 #include "uabi/rpos/errno.h"
 #include "uabi/rpos/uio.h"
+#include "uabi/rpos/wait.h"
 
 u64 handle_syscall(u64 x0, u64 x1, u64 x2, u64 x3, u64 x4, u64 x5, u64 syscall_number){
     if(syscall_number != 63) {
@@ -116,7 +118,7 @@ u64 sys_writev(u64 fd, u64 vec,	u64 vlen, u64, u64, u64){
 }
 
 u64 sys_getdents64(u64 fd, u64 dirent, u64 count, u64, u64, u64){
-    INFO("sys_getdents() on fd %d\n", fd);
+    DEBUG("sys_getdents() on fd %d\n", fd);
     pcb_t* current = get_current();
 
     if(fd > MAX_OPEN_FILES) return -EBADF;
@@ -124,7 +126,7 @@ u64 sys_getdents64(u64 fd, u64 dirent, u64 count, u64, u64, u64){
     file_t* f = current->fds[fd];
     if(!f) return -EBADF;
 
-    INFO("file pointer: 0x%x\n", f);
+    DEBUG("file pointer: 0x%x\n", f);
 
     // set up the pointer to the dirent
     linux_dirent64* ldiren = (linux_dirent64*) dirent;
@@ -291,7 +293,7 @@ u64 sys_mmap(u64 addr, u64 len, u64 prot, u64 flags, u64 fd, u64 offset){
 
         // start address lies within an existing VMA
         if(v->start < addr && v->end > addr){
-            INFO("Found VMA containing requested mem.\n");
+            DEBUG("Found VMA containing requested mem.\n");
             found_vma = v;
         }
     }
@@ -312,7 +314,7 @@ u64 sys_mmap(u64 addr, u64 len, u64 prot, u64 flags, u64 fd, u64 offset){
         found_vma->permissions = prot;
         list_add(&found_vma->list, &current->vmem->vmas);
     }else{
-        INFO("Attempting to modify existing VMA to fit request...\n");
+        DEBUG("Attempting to modify existing VMA to fit request...\n");
     }
 
     return found_vma->start;
@@ -327,7 +329,7 @@ u64 sys_brk(u64 addr, u64, u64, u64, u64, u64){
     vma* heap_vma = current->vmem->heap_vma;
 
     if(!heap_vma){
-        INFO("Heap VMA not initialized.\n");
+        DEBUG("Heap VMA not initialized.\n");
 
         heap_vma = (vma*) kmalloc(sizeof(vma));
 
@@ -339,7 +341,7 @@ u64 sys_brk(u64 addr, u64, u64, u64, u64, u64){
 
         current->vmem->heap_vma = heap_vma;
     }else{
-        INFO("Found heap VMA with [0x%x, 0x%x]\n", heap_vma->start, heap_vma->end);
+        DEBUG("Found heap VMA with [0x%x, 0x%x]\n", heap_vma->start, heap_vma->end);
 
         // force the address to lie on a page boundary
         addr = ALIGN_UP(addr, PAGE_SIZE);
@@ -427,14 +429,14 @@ u64 sys_getcwd(u64 buffer, u64 size, u64, u64, u64, u64){
 
 u64 sys_exit(u64 status, u64, u64, u64, u64, u64){
     pcb_t* current = get_current();
-    INFO("Current running process number: %d\n", current->pid);
+    DEBUG("Current running process number: %d\n", current->pid);
     reap(current);
     return SYS_SUCCESS;
 }
 
 u64 sys_exit_group(u64 status, u64, u64, u64, u64, u64){
     pcb_t* current = get_current();
-    INFO("Current running process number: %d\n", current->pid);
+    DEBUG("Current running process number: %d\n", current->pid);
     reap(current);
     return SYS_SUCCESS;
 }
@@ -476,7 +478,7 @@ u64 sys_openat(u64 dirfd, u64 path, u64 flags, u64 mode, u64, u64){
 }
 
 u64 sys_ioctl(u64 fd, u64 cmd, u64 arg, u64, u64, u64){
-    INFO("Handling IOCTL Request: fd=%d, cmd=0x%x, arg=0x%x\n", fd, cmd, arg);
+    DEBUG("Handling IOCTL Request: fd=%d, cmd=0x%x, arg=0x%x\n", fd, cmd, arg);
     pcb_t* current = get_current();  
     if(current->fds[fd] && current->fds[fd]->file_ops->ioctl){
         return current->fds[fd]->file_ops->ioctl(current->fds[fd], cmd, arg);
@@ -514,18 +516,18 @@ u64 sys_fork(u64, u64, u64, u64, u64, u64){
     // add cloned process to the scheduler
     add_to_schedule(newproc);
 
-    int pid = newproc->pid;
+    pid_t pid = newproc->pid;
 
     // add the new child into the parent's children list
     list_add(&newproc->siblings, &current->children);
 
-    memprofiler_cfg cfg = { .pid = current->pid };
+    memprofiler_cfg cfg = { .pcb = current };
 
 
     DEBUG("Parent process memprofile: \n");
     profile(&cfg, NULL);
 
-    cfg.pid = pid;
+    cfg.pcb = newproc;
 
     DEBUG("New child process memprofile: \n");
     profile(&cfg, NULL);
@@ -536,30 +538,25 @@ u64 sys_fork(u64, u64, u64, u64, u64, u64){
 
 u64 sys_waitid(u64 pid, u64, u64, u64, u64, u64){
     pcb_t* current = get_current();
+    i32 exit_status;
+    return do_wait(current, pid, &exit_status);
+}
 
-    if(list_empty(&current->children)){
-        return ECHILD;
-    }
+u64 sys_wait4(u64 pid, u64 start_addr, u64 options, u64 ru, u64, u64){
+    pcb_t* current = get_current();
 
-    pcb_t* child = NULL;
-    bool found = FALSE;
-    INFO("Checking children for pid %d...\n", pid);
-    for (list_head_t* p = current->children.next; p != &current->children; p = p->next) {
-        child = list_entry(p, pcb_t, siblings);
-        INFO("Child found: %d\n", child->pid);
-        if(child->pid == pid){
-            found = TRUE;
-            break;
-        }
-    }
+    // either -ECHILD (not found), 0 (found, not reaped), pid (found + reaped)
+    pid_t p;
+    i32 exit_status;
+    i32 ops = (i32) options;
 
-    if(found){
-        current->waiting_on = pid;
-        while(TRUE){
-            if(child->state == PROCESS_TERMINATED) break;
-            deschedule();  
-        }
+    if(ops & WNOHANG){
+        p = do_wait(current, (pid_t) pid, &exit_status);
+    }else{
+        wait_event(current->child_wait, (p = do_wait(current, (pid_t) pid, &exit_status)));
     }
+    
+    return p;
 }
 
 u64 sys_futex(u64 addr, u64 op, u64 val, u64 utime, u64 addr2, u64 val2){

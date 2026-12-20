@@ -8,12 +8,8 @@ int main(int argc, char** argv){
         printf("arg%d: %s\n", i, argv[i]);
     }
 
-    if(argc < 2){
-        printf("Incorrect usage: ls <dir>\n");
-        return 1;
-    }
-
-    DIR* dir = opendir(argv[1]);
+    char* d = ((argc > 1) ? argv[1] : ".");
+    DIR* dir = opendir(d);
     printf("dir: 0x%lx\n", (u64) dir);
 
     struct dirent* entry;

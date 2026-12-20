@@ -11,7 +11,7 @@
 #include <unistd.h>
 #include <errno.h>
 #include <dirent.h>
-
+#include <sys/wait.h>
 
 
 #define MAX_CMD_LEN                 512

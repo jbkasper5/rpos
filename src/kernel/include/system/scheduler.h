@@ -14,10 +14,11 @@ void scheduler();
 void deschedule();
 void reschedule(pcb_t* proc);
 
-void reap(pcb_t* proc);
+void remove_from_schedule(pcb_t* proc);
 
 void add_test_section_to_scheduler();
 void add_shell_to_scheduler();
+void add_init_to_scheduler();
 
 extern void context_switch();
 

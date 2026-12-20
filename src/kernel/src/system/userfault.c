@@ -113,9 +113,9 @@ void handle_el0_fault(u64 faulting_address, u64 exception_status){
         // copy parent process VMA into new child VMA list
         vma* v = list_entry(p, vma, list);
         if((faulting_address >= v->start) && (faulting_address < v->end)){
-            INFO("\t[0x%x, 0x%x] -> true\n", v->start, v->end);
+            DEBUG("\t[0x%x, 0x%x] -> true\n", v->start, v->end);
         }else{
-            INFO("\t[0x%x, 0x%x] -> false\n", v->start, v->end);
+            DEBUG("\t[0x%x, 0x%x] -> false\n", v->start, v->end);
         }
     }
 

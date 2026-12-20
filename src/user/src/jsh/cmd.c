@@ -5,34 +5,11 @@ static char path[256] = "/bin/";
 static char cmd[1025];
 static char* argbuf[64];
 
-// static void probe(){
-//     // DIR* dir = opendir(".");
-//     DIR* dir = opendir("/bin");
-//     printf("dir: 0x%lx\n", (u64) dir);
-
-//     struct dirent* entry;
-
-//     errno = 0; // Reset errno before calling readdir to distinguish EOF from error
-//     while ((entry = readdir(dir)) != NULL) {
-//         printf("%s\n", entry->d_name);
-//     }
-
-//     pid_t pid = fork();
-
-//     if(pid){
-//         printf("Parent! (child_pid = %d)\n", pid);
-//     }else{
-//         printf("Child! (got pid %d)\n", pid);
-//     }
-
-//     while(1);
-// }
-
 void parse_command(char* inc_cmd){
-    // probe();
     pid_t pid = fork();
     if(pid){
-        syscall(SYS_WAITID, pid);
+        int status;
+        waitpid(pid, &status, 0);
     }else{
         // copy the full command into a mutable array
         u64 command_len = strlen(inc_cmd);
@@ -59,12 +36,7 @@ void parse_command(char* inc_cmd){
         }
         printf("Attempting to open binary '%s'\n", path);
 
-        int fd = execvp(path, argbuf);
-        if(fd < 0){
-            printf("Could not open file: %d\n", fd);
-        }else{
-            printf("Opened file at %d\n", fd);     
-        }
-        syscall(SYS_EXIT_GROUP);
+        execvp(path, argbuf);
+        _exit(127);
     }
 }

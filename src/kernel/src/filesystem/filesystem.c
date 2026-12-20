@@ -50,7 +50,7 @@ ext4_inode* pathname_to_inode(const char* pathname, ext4_inode* startnode){
 }
 
 file_t* open(const char* pathname, u32 flags){
-    INFO("Opening path '%s'\n", pathname);
+    DEBUG("Opening path '%s'\n", pathname);
 
     if(*pathname == '\0'){
         WARNING("Attempted to open with no path.\n");
@@ -62,7 +62,7 @@ file_t* open(const char* pathname, u32 flags){
 
     if(pathname[0] != '/'){
         // absolute
-        INFO("Relative pathname requested: '%s'\n", pathname);
+        DEBUG("Relative pathname requested: '%s'\n", pathname);
 
         pcb_t* current = get_current();
 
@@ -79,7 +79,7 @@ file_t* open(const char* pathname, u32 flags){
     nodeptr = pathname_to_inode(pathname, nodeptr);
 
     if(nodeptr){
-        INFO("'%s' resolved successfully.\n", pathname);
+        DEBUG("'%s' resolved successfully.\n", pathname);
         file_t* file = (file_t*) kmalloc(sizeof(file_t));
 
         if(!file){
