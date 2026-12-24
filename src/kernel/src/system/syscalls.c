@@ -14,6 +14,7 @@
 #include "types/filesystem_types.h"
 #include "types/kernel_types.h"
 #include "synchronization/wait.h"
+#include "filesystem/paths.h"
 
 #include "uabi/rpos/ioctls.h"
 #include "uabi/rpos/mman.h"
@@ -54,7 +55,26 @@ u64 sys_chdir(u64 filename, u64, u64, u64, u64, u64){
     file_t* f = open(filename, NULL);
 
     if(!IS_ERR(f)){
-        // memcpy(current->cwd, filename, MAX_LEN);
+        char* new_dir_buf = kmalloc(MAX_PATH);
+
+        int new_len = path_join(new_dir_buf, MAX_PATH, current->cwd, filename);
+        if(IS_ERR(new_len)) {
+            kfree(new_dir_buf);
+            return new_len;
+        }
+
+        new_len = path_clean(new_dir_buf);
+        if(IS_ERR(new_len)) {
+            kfree(new_dir_buf);
+            return new_len;
+        }
+
+        memcpy(current->cwd, new_dir_buf, new_len);
+        current->cwd[new_len] = '\0';
+
+        kfree(new_dir_buf);
+
+        return 0;
     }else{
         return -ENOENT;
     }
@@ -280,6 +300,11 @@ u64 sys_getppid(u64, u64, u64, u64, u64, u64){
 
 u64 sys_clock_gettime(u64 clock, u64 kernel_timespec, u64, u64, u64, u64){
     return 0;
+}
+
+u64 sys_reboot(u64 magic1, u64 magic2, u64 cmd, u64 arg, u64, u64){
+    // example in arch/arm/mach-bcm283x/reset.c, no defined docs
+    while(1);
 }
 
 u64 sys_mmap(u64 addr, u64 len, u64 prot, u64 flags, u64 fd, u64 offset){
@@ -578,48 +603,73 @@ u64 sys_futex(u64 addr, u64 op, u64 val, u64 utime, u64 addr2, u64 val2){
 }
 
 u64 sys_scratch(u64, u64, u64, u64, u64, u64){
-    pcb_t* current = get_current();
+    // pcb_t* current = get_current();
 
-    size_t offset;
+    // size_t offset;
 
-    // get the disk sector corresponding to the root inode
-    u64 root_sector = inode_to_sector(2, &offset);
+    // // get the disk sector corresponding to the root inode
+    // u64 root_sector = inode_to_sector(2, &offset);
 
-    // read root sector into memory
-    emmc_seek_sector(root_sector);
-    emmc_read(rootfs.block_buf, sizeof(ext4_block));
+    // // read root sector into memory
+    // emmc_seek_sector(root_sector);
+    // emmc_read(rootfs.block_buf, sizeof(ext4_block));
 
-    // advance to the offset within the sector provided by inode_to_sector
-    ext4_inode* inode = (ext4_inode*) UNSCALED_POINTER_ADD(rootfs.block_buf, offset);
+    // // advance to the offset within the sector provided by inode_to_sector
+    // ext4_inode* inode = (ext4_inode*) UNSCALED_POINTER_ADD(rootfs.block_buf, offset);
 
-    // get the inode block 
-    u32 dirblock = inode->i_block[0];
+    // // get the inode block 
+    // u32 dirblock = inode->i_block[0];
 
-    // convert it to a sector and offset it from the start sector
-    u32 dirsector = 0x104000 + dirblock * 8;
+    // // convert it to a sector and offset it from the start sector
+    // u32 dirsector = 0x104000 + dirblock * 8;
 
-    // read the directory's sector
-    emmc_seek_sector(dirsector);
-    emmc_read(rootfs.block_buf, sizeof(ext4_block));
+    // // read the directory's sector
+    // emmc_seek_sector(dirsector);
+    // emmc_read(rootfs.block_buf, sizeof(ext4_block));
 
-    // get the inode number for the `bin` folder, then convert it to a sector
-    u64 bin_inode_num = inode_from_directory((ext4_dir_entry*) rootfs.block_buf, "bin");
-    u64 bin_sector = inode_to_sector(bin_inode_num, &offset);
+    // // get the inode number for the `bin` folder, then convert it to a sector
+    // u64 bin_inode_num = inode_from_directory((ext4_dir_entry*) rootfs.block_buf, "bin");
+    // u64 bin_sector = inode_to_sector(bin_inode_num, &offset);
 
-    // seek to the new sector and read it into memory
-    emmc_seek_sector(bin_sector);
-    emmc_read(rootfs.block_buf, sizeof(ext4_block));
+    // // seek to the new sector and read it into memory
+    // emmc_seek_sector(bin_sector);
+    // emmc_read(rootfs.block_buf, sizeof(ext4_block));
 
-    // get the inode for the directory
-    inode = (ext4_inode*) UNSCALED_POINTER_ADD(rootfs.block_buf, offset);
+    // // get the inode for the directory
+    // inode = (ext4_inode*) UNSCALED_POINTER_ADD(rootfs.block_buf, offset);
 
 
-    dirblock = inode->i_block[0];
-    dirsector = 0x104000 + dirblock * 8;
+    // dirblock = inode->i_block[0];
+    // dirsector = 0x104000 + dirblock * 8;
 
-    emmc_seek_sector(dirsector);
-    emmc_read(rootfs.block_buf, sizeof(ext4_block));
+    // emmc_seek_sector(dirsector);
+    // emmc_read(rootfs.block_buf, sizeof(ext4_block));
 
-    // print it out
-    print_dir((ext4_dir_entry*) rootfs.block_buf);
+    // // print it out
+    // print_dir((ext4_dir_entry*) rootfs.block_buf);
+
+
+
+    char str1[] = "/..";
+    char str2[] = "/a/..";
+    char str3[] = "/a/b/../c";
+    char str4[] = "/a/./b/";
+    char str5[] = "/...";
+    char str6[] = "//a//";
+
+
+    path_clean(str1);
+    DEBUG("STR1 after: %s\n", str1);
+    path_clean(str2);
+    DEBUG("STR2 after: %s\n", str2);
+    path_clean(str3);
+    DEBUG("STR3 after: %s\n", str3);
+    path_clean(str4);
+    DEBUG("STR4 after: %s\n", str4);
+    path_clean(str5);
+    DEBUG("STR5 after: %s\n", str5);
+    path_clean(str6);
+    DEBUG("STR6 after: %s\n", str6);
+
+    DEBUG("Test complete.\n");
 }

@@ -1,4 +1,5 @@
 #include "jsh.h"
+#include <string.h>
 
 static void commandline(){
     int fd = open("/dev/ttyS1", O_RDWR);
@@ -9,14 +10,23 @@ static void commandline(){
     char buf[1024];
     char* cmdptr = (char*) &buf;
     printf("> ");
+    fflush(stdout);
     while(true){
         read(fd, cmdptr, 1);
         char c = *cmdptr;
         if(c == '\r' || c == '\n'){
-            *cmdptr = '\0';
-            parse_command(buf);
-            cmdptr = buf;
+            // enter was pressed with no command
+            printf("\n");
+            if(cmdptr == buf){
+                continue;
+            }else{
+                *cmdptr = '\0';
+                parse_command(buf);
+                memset(buf, 0, 1024);
+                cmdptr = buf;
+            }
             printf("> ");
+            fflush(stdout);
         }else if(c == 0x7F){
             // 0x7F is the backspace code
             cmdptr = MAX(cmdptr - 1, buf);

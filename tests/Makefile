@@ -37,7 +37,7 @@ KCFLAGS := $(CFLAGS) \
 BUILD   := build
 BIN     := $(BUILD)/run_tests
 
-# kernel source files under test (for the -DDEBUG syntax gate below)
+# kernel source files under test (for the -DCONFIG_DEBUG syntax gate below)
 KSRCS   := $(KSRC)/memory/paging.c $(KSRC)/memory/kmalloc.c
 # kernel TUs exercised by the harness (add more as coverage grows)
 KOBJS   := $(BUILD)/paging.o $(BUILD)/kmalloc.o
@@ -58,10 +58,10 @@ build: debugcheck $(BIN)
 # The harness links the DEBUG-disabled build, but the kernel ships with DEBUG
 # logging on -- and that expansion can expose syntax errors the default build
 # hides (an empty DEBUG(...); can silently supply a missing ';'). Syntax-check
-# every kernel TU with -DDEBUG so the gate covers the configuration that ships.
+# every kernel TU with -DCONFIG_DEBUG so the gate covers the configuration that ships.
 debugcheck:
-	@echo "== syntax-check kernel TUs with -DDEBUG =="
-	@for f in $(KSRCS); do $(CC) $(KCFLAGS) -DDEBUG -fsyntax-only $$f || exit 1; done
+	@echo "== syntax-check kernel TUs with -DCONFIG_DEBUG =="
+	@for f in $(KSRCS); do $(CC) $(KCFLAGS) -DCONFIG_DEBUG -fsyntax-only $$f || exit 1; done
 
 debug: build
 	@echo "== Starting lldb =="	

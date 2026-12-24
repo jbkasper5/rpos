@@ -3,6 +3,7 @@
 
 #include <stdarg.h>
 #include <stdint.h>
+#include <errno.h>
 #include "uabi/rpos/syscall_macros.h"
 #include "uabi/rpos/mman.h"
 

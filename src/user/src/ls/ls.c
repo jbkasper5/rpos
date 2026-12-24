@@ -2,12 +2,6 @@
 
 
 int main(int argc, char** argv){
-    printf("Argc: %d\n", argc);
-
-    for(int i = 0; i < argc; i++){
-        printf("arg%d: %s\n", i, argv[i]);
-    }
-
     char* d = ((argc > 1) ? argv[1] : ".");
     DIR* dir = opendir(d);
     printf("dir: 0x%lx\n", (u64) dir);

@@ -62,6 +62,10 @@ static void get_percent_free(memprofiler_result* res){
 
 
 void profile(memprofiler_cfg* cfg, memprofiler_result* res){
+    #ifndef CONFIG_DEBUG
+    return;
+    #endif
+    
     if(cfg->pcb) profile_pcb(cfg->pcb);
 
     page_frame_t* base = (page_frame_t*) page_frame_array_start();

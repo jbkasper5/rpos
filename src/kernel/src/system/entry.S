@@ -176,7 +176,7 @@ handle_el0_svc:
 
     # msr daifclr, #0xf
 
-    #ifdef DEBUG
+    #ifdef CONFIG_DEBUG
     # mrs x1, SPSR_EL1
     # lsr x1, x1, #2
     # and x1, x1, #3         // x1 = EL (0, 1, etc.)
@@ -244,7 +244,7 @@ handle_el0_irq_exit:
 handle_el0_irq:
     kernel_entry
 
-    #ifdef DEBUG
+    #ifdef CONFIG_DEBUG
     # mrs x1, SPSR_EL1
     # lsr x1, x1, #2
     # and x1, x1, #3         // x1 = EL (0, 1, etc.)

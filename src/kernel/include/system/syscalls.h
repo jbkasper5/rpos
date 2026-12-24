@@ -24,6 +24,7 @@ u64 sys_nanosleep(u64 ns, u64, u64, u64, u64, u64);
 u64 sys_getpid(u64, u64, u64, u64, u64, u64);
 u64 sys_getppid(u64, u64, u64, u64, u64, u64);
 u64 sys_clock_gettime(u64 clock, u64 kernel_timespec, u64, u64, u64, u64);
+u64 sys_reboot(u64 magic1, u64 magic2, u64 cmd, u64 arg, u64, u64);
 u64 sys_mmap(u64 addr, u64 len, u64 prot, u64 flags, u64 fd, u64 offset);
 u64 sys_brk(u64 addr, u64, u64, u64, u64, u64);
 u64 sys_munmap(u64 addr, u64 len, u64, u64, u64, u64);
@@ -66,6 +67,7 @@ syscall_fn_t syscall_table[SYS_MAX] = {
     [SYS_GETPID]            = sys_getpid,
     [SYS_GETPPID]           = sys_getppid,
     [SYS_CLOCK_GETTIME]     = sys_clock_gettime,
+    [SYS_REBOOT]            = sys_reboot,
     [SYS_GET_FRAMEBUFFER]   = sys_get_framebuffer,
     [SYS_PIPE2]             = sys_pipe2,
     [SYS_FORK]              = sys_fork,
