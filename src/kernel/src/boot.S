@@ -26,7 +26,7 @@ master:
    bl uart_init_lo
    
    // initialize JLINK (if requested)
-   #ifdef DEBUG
+   #ifdef CONFIG_DEBUG
    bl debug_init_lo
    #endif
 

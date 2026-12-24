@@ -59,7 +59,7 @@ static bool emmc_issue_command(emmc_cmd_t cmd, u32 arg, u32 timeout) {
     reg32_t command_reg = device.last_command_value;
 
     if (device.transfer_blocks > 0xFFFF) {
-        DEBUG("EMMC_ERR: transferBlocks too large: %d\n", device.transfer_blocks);
+        ERROR("EMMC_ERR: transferBlocks too large: %d\n", device.transfer_blocks);
         return FALSE;
     }
 
@@ -84,7 +84,7 @@ static bool emmc_issue_command(emmc_cmd_t cmd, u32 arg, u32 timeout) {
 
     if (times >= timeout) {
         //just doing a warn for this because sometimes it's ok.
-        DEBUG("EMMC_WARN: emmc_issue_command timed out\n");
+        WARNING("EMMC_WARN: emmc_issue_command timed out\n");
         device.last_success = FALSE;
         return FALSE;
     }
@@ -145,7 +145,7 @@ static bool emmc_issue_command(emmc_cmd_t cmd, u32 arg, u32 timeout) {
 static bool emmc_app_command(u32 command, u32 arg, u32 timeout) {
 
     if (commands[command].index >= 60) {
-        DEBUG("EMMC_ERR: INVALID APP COMMAND\n");
+        ERROR("EMMC_ERR: INVALID APP COMMAND\n");
         return FALSE;
     }
 
@@ -169,14 +169,14 @@ static bool emmc_app_command(u32 command, u32 arg, u32 timeout) {
 static bool emmc_command(u32 command, u32 arg, u32 timeout){
     if (command & 0x80000000) {
         //The app command flag is set, shoudl use emmc_app_command instead.
-        DEBUG("EMMC_ERR: COMMAND ERROR NOT APP\n");
+        ERROR("EMMC_ERR: COMMAND ERROR NOT APP\n");
         return FALSE;
     }
 
     device.last_command = commands[command];
 
     if (TO_REG(&device.last_command) == TO_REG(&INVALID_CMD)) {
-        DEBUG("EMMC_ERR: INVALID COMMAND!\n");
+        ERROR("EMMC_ERR: INVALID COMMAND!\n");
         return FALSE;
     }
 
@@ -193,7 +193,7 @@ static bool reset_command() {
         timer_sleep(1);
     }
 
-    DEBUG("EMMC_ERR: Command line failed to reset properly: 0x%x\n",  EMMC->control[1]);
+    ERROR("EMMC_ERR: Command line failed to reset properly: 0x%x\n",  EMMC->control[1]);
     return FALSE;
 }
 
@@ -201,7 +201,7 @@ static bool check_ocr(){
     bool passed = FALSE;
     for(int i = 0; i < 5; i++){
         if(!emmc_app_command(CTOcrCheck, 0, 2000)){
-            DEBUG("EMMC_WARNING: APP CMD OCR CHECK TRY %d FAILED.\n", i + 1);
+            WARNING("EMMC_WARNING: APP CMD OCR CHECK TRY %d FAILED.\n", i + 1);
             passed = FALSE;
         }else{
             passed = TRUE;
@@ -211,7 +211,7 @@ static bool check_ocr(){
     }
 
     if(!passed){
-        DEBUG("EMMC_ERR: CMD 41 FAILED\n");
+        ERROR("EMMC_ERR: CMD 41 FAILED\n");
         return FALSE;
     }
 
@@ -225,14 +225,14 @@ static bool check_ocr(){
 static bool check_usable_card(){
     if(!emmc_command(CTIOSetOpCond, 0, 1000)){
         if(device.last_error == 0){
-            DEBUG("EMMC_ERROR: CTIOSetOpCond timeout\n");
+            ERROR("EMMC_ERROR: CTIOSetOpCond timeout\n");
         }else if(device.last_error & (1 << 16)){
             if(!reset_command()){
                 return FALSE;
             }
             EMMC->int_flags = sd_error_mask(SDECommandTimeout);
         }else{
-            DEBUG("EMMC_ERROR: SDIO card not supported.\n");
+            ERROR("EMMC_ERROR: SDIO card not supported.\n");
             return FALSE;
         }
     }
@@ -245,15 +245,15 @@ static bool check_v2_card(){
         if(device.last_error & (1 << 16)){
             if(!reset_command()) return FALSE;
             EMMC->int_flags = sd_error_mask(SDECommandTimeout);
-            DEBUG("EMMC_ERROR: SEND_IF_COND command timeout.\n");
+            ERROR("EMMC_ERROR: SEND_IF_COND command timeout.\n");
             return FALSE;
         }else{
-            DEBUG("EMMC_ERROR: Failure sending SEND_IF_COND command.\n");
+            ERROR("EMMC_ERROR: Failure sending SEND_IF_COND command.\n");
             return FALSE;
         }
     }else{
         if((device.last_response[0] & 0xFFF) != 0x1AA){
-            DEBUG("EMMC_ERROR: Unusable SD Card: 0x%x\n", device.last_response);
+            ERROR("EMMC_ERROR: Unusable SD Card: 0x%x\n", device.last_response);
             return FALSE;
         }
     }
@@ -268,7 +268,7 @@ static bool check_sdhc_support(bool v2_card){
         if(v2_card) v2_flags |= (1 << 30); // SDHC support
 
         if(!emmc_app_command(CTOcrCheck, 0x00FF8000 | v2_flags, 2000)){
-            DEBUG("EMMC_ERROR: APP CMD 41 FAILED 2nd\n");
+            ERROR("EMMC_ERROR: APP CMD 41 FAILED 2nd\n");
             return FALSE;
         }
 
@@ -287,7 +287,7 @@ static bool check_sdhc_support(bool v2_card){
 
 static bool check_rca() {
     if (!emmc_command( CTSendCide, 0, 2000)) {
-        DEBUG("EMMC_ERR: Failed to send CID\n");
+        ERROR("EMMC_ERR: Failed to send CID\n");
 
         return FALSE;
     }
@@ -295,7 +295,7 @@ static bool check_rca() {
     // DEBUG("EMMC_DEBUG: CARD ID: 0x%x.0x%x.0x%x.0x%x\n", device.last_response[0], device.last_response[1], device.last_response[2], device.last_response[3]);
 
     if (!emmc_command( CTSendRelativeAddr, 0, 2000)) {
-        DEBUG("EMMC_ERR: Failed to send Relative Addr\n");
+        ERROR("EMMC_ERR: Failed to send Relative Addr\n");
 
         return FALSE;
     }
@@ -311,7 +311,7 @@ static bool check_rca() {
     // DEBUG("EMMC_DEBUG: READY  : %d\n", (device.last_response[0] >> 8) & 1);
 
     if (!((device.last_response[0] >> 8) & 1)) {
-        DEBUG("EMMC_ERR: Failed to read RCA\n");
+        ERROR("EMMC_ERR: Failed to read RCA\n");
         return FALSE;
     }
 
@@ -321,7 +321,7 @@ static bool check_rca() {
 static bool set_scr() {
     if (!device.sdhc) {
         if (!emmc_command( CTSetBlockLen, 512, 2000)) {
-            DEBUG("EMMC_ERR: Failed to set block len\n");
+            ERROR("EMMC_ERR: Failed to set block len\n");
             return FALSE;
         }
     }
@@ -336,7 +336,7 @@ static bool set_scr() {
     device.transfer_blocks = 1;
 
     if (!emmc_app_command( CTSendSCR, 0, 30000)) {
-        DEBUG("EMMC_ERR: Failed to send SCR\n");
+        ERROR("EMMC_ERR: Failed to send SCR\n");
         return FALSE;
     }
 
@@ -375,7 +375,7 @@ static bool set_scr() {
 
 static bool select_card() {
     if (!emmc_command( CTSelectCard, device.rca << 16, 2000)) {
-        DEBUG("EMMC_ERR: Failed to select card\n");
+        ERROR("EMMC_ERR: Failed to select card\n");
         return FALSE;
     }
 
@@ -384,7 +384,7 @@ static bool select_card() {
     u32 status = (device.last_response[0] >> 9) & 0xF;
 
     if (status != 3 && status != 4) {
-        DEBUG("EMMC_ERR: Invalid Status: %d\n", status);
+        ERROR("EMMC_ERR: Invalid Status: %d\n", status);
         return FALSE;
     }
 
@@ -396,10 +396,10 @@ static bool select_card() {
 static bool emmc_card_reset(){
     EMMC->control[1] = EMMC_CTRL1_RESET_HOST;
     
-    DEBUG("Resetting SD card...\n");
+    INFO("Resetting SD card...\n");
 
     if(!wait_reg_mask(&EMMC->control[1], EMMC_CTRL1_RESET_ALL, FALSE, 2000)){
-        DEBUG("EMMC card reset timeout\n");
+        ERROR("EMMC card reset timeout\n");
         return FALSE;
     }
 
@@ -429,7 +429,7 @@ static bool emmc_card_reset(){
     device.block_size = 0;
 
     if(!emmc_command(CTGoIdle, 0, 2000)){
-        DEBUG("EMMC_ERROR: No GO_IDLE response.\n");
+        ERROR("EMMC_ERROR: No GO_IDLE response.\n");
         return FALSE;
     }
 
@@ -449,7 +449,7 @@ static bool emmc_card_reset(){
 
     EMMC->int_flags = 0xFFFFFFFF;
 
-    DEBUG("EMMC Card reset!\n");
+    INFO("EMMC Card reset!\n");
 
     return TRUE;
 }
@@ -484,7 +484,7 @@ bool emmc_init(){
         if(success) break;
 
         timer_sleep(100);
-        DEBUG("WARNING: Failed to reset card, trying again...\n");
+        WARNING("WARNING: Failed to reset card, trying again...\n");
     }
     return success;
 }

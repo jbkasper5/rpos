@@ -9,11 +9,10 @@
 // linux mutex structure
 typedef struct mutex {
 	atomic_long_t		owner;
-	raw_spinlock_t		wait_lock;
 // #ifdef CONFIG_MUTEX_SPIN_ON_OWNER
 // 	struct optimistic_spin_queue osq; /* Spinner MCS lock */
 // #endif
-	wait_queue_head_t	wait_list;
+	wait_queue_head_t	wait_list;		// lock for the mutex lives here
 // #ifdef CONFIG_DEBUG_MUTEXES
 // 	void			*magic;
 // #endif

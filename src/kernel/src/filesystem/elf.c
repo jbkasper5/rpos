@@ -25,20 +25,20 @@ int readelf(file_t* file, elf_image* ret, u64 argv, u64 envp){
         return -ENOEXEC;
     }
 
-    INFO("ELF Header:\n");
-    INFO("  Type: %d\n", header->e_type);
-    INFO("  Machine: %d\n", header->e_machine);
-    INFO("  Version: %d\n", header->e_version);
-    INFO("  Entry point: 0x%x\n", header->e_entry);
-    INFO("  Program header offset: %d\n", header->e_phoff);
-    INFO("  Section header offset: %d\n", header->e_shoff);
-    INFO("  Flags: 0x%x\n", header->e_flags);
-    INFO("  ELF header size: %d\n", header->e_ehsize);
-    INFO("  Program header entry size: %d\n", header->e_phentsize);
-    INFO("  Program header entry count: %d\n", header->e_phnum);
-    INFO("  Section header entry size: %d\n", header->e_shentsize);
-    INFO("  Section header entry count: %d\n", header->e_shnum);
-    INFO("  Section header string table index: %d\n", header->e_shstrndx);
+    DEBUG("ELF Header:\n");
+    DEBUG("  Type: %d\n", header->e_type);
+    DEBUG("  Machine: %d\n", header->e_machine);
+    DEBUG("  Version: %d\n", header->e_version);
+    DEBUG("  Entry point: 0x%x\n", header->e_entry);
+    DEBUG("  Program header offset: %d\n", header->e_phoff);
+    DEBUG("  Section header offset: %d\n", header->e_shoff);
+    DEBUG("  Flags: 0x%x\n", header->e_flags);
+    DEBUG("  ELF header size: %d\n", header->e_ehsize);
+    DEBUG("  Program header entry size: %d\n", header->e_phentsize);
+    DEBUG("  Program header entry count: %d\n", header->e_phnum);
+    DEBUG("  Section header entry size: %d\n", header->e_shentsize);
+    DEBUG("  Section header entry count: %d\n", header->e_shnum);
+    DEBUG("  Section header string table index: %d\n", header->e_shstrndx);
 
     u32 section_header_count = header->e_shnum;
     u32 string_table_section_header = header->e_shstrndx;
@@ -56,11 +56,11 @@ int readelf(file_t* file, elf_image* ret, u64 argv, u64 envp){
     u64 start_brk = 0;
 
     for(int i = 0; i < header->e_phnum; i++){
-        INFO("Program header %d:\n", i + 1);
-        INFO("  Type: %d\n", program_header->p_type);
-        INFO("  Flags: 0x%x\n", program_header->p_flags);
-        INFO("  Offset: %d\n", program_header->p_offset);
-        INFO("  Virtual address: 0x%x\n", program_header->p_vaddr);
+        DEBUG("Program header %d:\n", i + 1);
+        DEBUG("  Type: %d\n", program_header->p_type);
+        DEBUG("  Flags: 0x%x\n", program_header->p_flags);
+        DEBUG("  Offset: %d\n", program_header->p_offset);
+        DEBUG("  Virtual address: 0x%x\n", program_header->p_vaddr);
 
         if(program_header->p_type != PT_LOAD){
             program_header++;

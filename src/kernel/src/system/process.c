@@ -4,6 +4,9 @@
 #include "system/entry.h"
 #include "types/kernel_types.h"
 #include "uabi/rpos/errno.h"
+#include "system/scheduler.h"
+#include "memory/memprofiler.h"
+#include "asm_utils.h"
 
 #define USER_STACK_TOP   0x0000800000000ULL
 #define KSTACK_SIZE      PAGE_SIZE
@@ -32,13 +35,75 @@ static void* initialize_proc_kstack(){
     return (void*) kstack;
 }
 
+/**
+ * @brief Decrements the reference count for a block
+ * @return          Address of the page. Assumes this is the head     
+ */
+u64 decrement_ref(void* addr){
+    u64 pfn = va_to_pa((u64) addr) >> 12;
+
+    page_frame_t* base = (page_frame_t*) page_frame_array_start();
+    page_frame_t* pf = base + pfn;
+
+    if(pf->flags.bits.state == PAGE_RESERVED){
+        return -2;
+    }
+
+    if(!(pf->flags.bits.flags & PAGE_BUDDY_HEAD)){
+        WARNING("Attempting to decrement refcount of non-head page.\n");
+        return -1;
+    }
+
+    // decrement the refcount of the head page
+    pf->refcount--;
+
+    // if refcount for the page hit 0, free it
+    if(!pf->refcount){
+        buddy_free(addr);
+    }
+
+    return pf->refcount;
+}
+
+static void reap_virtual_memory(pte* parent_table, u32 level){
+    u32 n_entries = PAGE_SIZE / 8;
+    for(int i = 0; i < n_entries; i++){
+        if(!parent_table[i].md.valid) continue;
+
+        if(level < 3 && parent_table[i].td.type == 1) {
+            // This is a table, recurse!
+            reap_virtual_memory((pte*) pa_to_va(parent_table[i].td.address << 12), level + 1);
+        }else{
+            // check if page pointed to by the 
+            decrement_ref((void*) pa_to_va(parent_table[i].md.address << 12));
+        }
+    }
+
+    decrement_ref(parent_table);
+}
+
 void set_state(pcb_t* pcb, enum PROC_STATE state){
     spinlock_acquire(&pcb->lock);
     pcb->state = state;
     spinlock_release(&pcb->lock);
 }
 
-u32 generate_pid(){
+
+static void reparent_children(pcb_t* dying, pcb_t* new_parent){
+    pcb_t *child, *tmp;
+    bool zombie_moved = FALSE;
+
+    list_for_each_entry_safe(child, tmp, &dying->children, siblings){
+        list_remove(&child->siblings);
+        child->parent = new_parent;
+        list_add(&child->siblings, &new_parent->children);
+        if (child->state == PROCESS_ZOMBIE) zombie_moved = TRUE;
+    }
+
+    if (zombie_moved) wake_up(&new_parent->child_wait);
+}
+
+pid_t generate_pid(){
     return atomic_increment(&pidcounter, 1);
 }
 
@@ -50,15 +115,6 @@ int fd_alloc(pcb_t* proc, file_t* file) {
         }
     }
     return -EMFILE;  // too many open files
-}
-
-void procreap(pcb_t* proc){
-    // free cwd buffer
-
-    // release the pcb
-    kfree(proc);
-
-    return TRUE;
 }
 
 proc_virt_mem_t* vmem_alloc(bool with_ttbr){
@@ -85,6 +141,19 @@ proc_virt_mem_t* vmem_alloc(bool with_ttbr){
     return vmem;
 }
 
+void vmem_free(proc_virt_mem_t* vmem){
+
+    // iterate and free all the VMA structs
+    for (list_head_t* p = vmem->vmas.prev; p != &vmem->vmas;){
+        vma* v = list_entry(p, vma, list);
+        p = p->prev;
+        kfree(v);
+    }
+
+    reap_virtual_memory((pte*) vmem->ttbr, 0);
+    kfree(vmem);
+}
+
 pcb_t* pcb_allocate(){
     // allocate new process control block
     pcb_t* process = (pcb_t*) kmalloc(sizeof(pcb_t));
@@ -109,6 +178,8 @@ pcb_t* pcb_allocate(){
     INIT_LIST_HEAD(&process->proclist);
     INIT_LIST_HEAD(&process->runqueue);
 
+    init_waitqueue_head(&process->child_wait);
+
     // not waiting on anyone by default
     process->waiting_on = WAITING_NONE;
 
@@ -127,6 +198,23 @@ pcb_t* pcb_allocate(){
     set_state(process, PROCESS_UNINITIALIZED);
 
     return process;
+}
+
+void pcb_free(pcb_t* pcb){
+    if(pcb->state != PROCESS_TERMINATED){
+        ERROR("Cannot free a non-terminated PCB.\n");
+        return;
+    }
+
+    // recover the head page from a modified kernel stack pointer
+    void* stack_head = head_from_page(ALIGN_DOWN(pcb->kernel_stack, PAGE_SIZE));
+    buddy_free(stack_head);
+
+    // invalidate the terminated kernel stack pointer
+    pcb->kernel_stack = NULL;
+
+    // release the old PCB
+    kfree(pcb);
 }
 
 static int initialize_from_pcb(pcb_t* proc, pcb_t* cloneproc){
@@ -223,12 +311,52 @@ void pcb_init(pcb_t* pcb, pcb_t* cloneproc){
 
     // via exec()
     else initialize_fresh(pcb);
-
-    // tf->sp_el0 = USER_STACK_TOP - 16;
-    // tf->elr_el1 = entrypoint;
-    // tf->spsr_el1 = 0x0;
 }
 
+static void reap_fds(pcb_t* proc){
+    for(int i = 0; i < MAX_OPEN_FILES; i++){
+        if(!proc->fds[i]) continue;
+        if(!--proc->fds[i]->refcount){
+            if(proc->fds[i]->file_ops->close){
+                proc->fds[i]->file_ops->close(proc->fds[i]);
+            }
+            kfree(proc->fds[i]);
+        }
+    }
+}
+
+void reap(pcb_t* pcb){
+    // mark the process as terminated
+    set_state(pcb, PROCESS_EXITING);
+
+    // remove it from the scheduler
+    remove_from_schedule(pcb);
+
+    // reap the process' cwd buffer
+    kfree(pcb->cwd);
+
+    // reap the process' file descriptors
+    reap_fds(pcb);
+
+    // TODO: re-parent all the children to this process' parent
+    memprofiler_result res1, res2;
+    memprofiler_cfg cfg = { .pcb = pcb };
+
+    // before + after check of the memory
+    profile(&cfg, &res1);
+
+    // reap the process' virtual memory structures
+    vmem_free(pcb->vmem);
+
+    reparent_children(pcb, grim_reaper_proc);
+
+    set_state(pcb, PROCESS_ZOMBIE);
+    // after all safe resources are reaped, wake the parent
+    pcb_t* parent = pcb->parent;
+    wake_up(&parent->child_wait);
+
+    scheduler();
+}
 
 u64 ustack_alloc(proc_virt_mem_t* vmem, u64 argv){
     // 2 MiB stack
@@ -257,7 +385,7 @@ u64 ustack_alloc(proc_virt_mem_t* vmem, u64 argv){
     int total_arg_bytes = 0;
     if(args){
         while(*args){
-            INFO("ARG %d: %s\n", argc, *args);
+            DEBUG("ARG %d: %s\n", argc, *args);
 
             // plus one per null
             total_arg_bytes += strlen(*args) + 1;
@@ -323,15 +451,35 @@ void check_and_reap(u64* old_kernel_stack){
 
     // free the old processes kernel stack if the previous process was terminated
     if(old_pcb->state == PROCESS_TERMINATED){
-        // recover the head page from a modified kernel stack pointer
-        void* stack_head = head_from_page(ALIGN_DOWN(old_pcb->kernel_stack, PAGE_SIZE));
-        buddy_free(stack_head);
-
-        // invalidate the terminated kernel stack pointer
-        old_pcb->kernel_stack = NULL;
-
-        // release the old pcb
-        kfree(old_pcb);
+        pcb_free(old_pcb);
     }
+}
 
+int wait(){
+    // pcb_t* current = get_current();
+
+    // if(list_empty(&current->children)){
+    //     return -ECHILD;
+    // }
+
+    // pcb_t* child = NULL;
+    // bool found = FALSE;
+    // DEBUG("Checking children for pid %d...\n", pid);
+    // for (list_head_t* p = current->children.next; p != &current->children; p = p->next) {
+    //     child = list_entry(p, pcb_t, siblings);
+    //     DEBUG("Child found: %d\n", child->pid);
+    //     if(child->pid == pid){
+    //         found = TRUE;
+    //         break;
+    //     }
+    // }
+
+    // if(found){
+    //     current->waiting_on = pid;
+    //     while(TRUE){
+    //         if(child->state == PROCESS_TERMINATED) break;
+    //         deschedule();  
+    //     }
+    // }
+    return 0;
 }

@@ -18,8 +18,8 @@ static list_head_t runqueue;
 static u64 n_processes = 0;
 static int memgate = 0;
 
-static pcb_t* idle_proc;
-static pcb_t* progenitor_proc;
+pcb_t* idle_proc;
+pcb_t* grim_reaper_proc;
 
 #define KSTACK_SIZE PAGE_SIZE
 
@@ -76,11 +76,11 @@ void scheduler_init(){
     if(!idle_proc) panic();
 
     // create PCB and assign it to PID 1
-    progenitor_proc = pcb_allocate();
+    grim_reaper_proc = pcb_allocate();
 
-    if(!progenitor_proc) panic();
+    if(!grim_reaper_proc) panic();
 
-    set_current(progenitor_proc);
+    set_current(grim_reaper_proc);
 
     memcpy(idle_proc->cwd, ROOT_PATH, MAX_PATH);
 
@@ -99,7 +99,7 @@ void scheduler_init(){
     idle_proc->vmem = vmem_alloc(TRUE);
 
     set_state(idle_proc, PROCESS_READY);
-    set_state(progenitor_proc, PROCESS_READY);
+    set_state(grim_reaper_proc, PROCESS_READY);
 }
 
 void scheduler(){
@@ -198,61 +198,6 @@ void add_to_schedule(pcb_t* proc){
 void remove_from_schedule(pcb_t* proc){
     list_remove(&proc->proclist);
     list_remove(&proc->runqueue);
-
-}
-
-// placeholder for now
-void reap(pcb_t* proc){
-    // mark the process as terminated
-    set_state(proc, PROCESS_TERMINATED);
-
-    // remove it from the scheduler
-    remove_from_schedule(proc);
-
-    pcb_t* parent = proc->parent;
-
-    // if the parent was waiting on this process, reschedule the parent
-    if(parent->waiting_on == proc->pid || parent->waiting_on == WAITING_ALL){
-        reschedule(parent);
-    }
-
-    // reap the process' cwd buffer
-    kfree(proc->cwd);
-
-    // reap the process' vmas
-    vma* v = NULL;
-    list_head_t* p = proc->vmem->vmas.next;
-
-    // free all the VMAs belonging to the process
-    while(p != &proc->vmem->vmas){
-        v = list_entry(p, vma, list);
-        p = p->next;
-        kfree(v);
-    }
-
-    // reap the process' file descriptors
-    for(int i = 0; i < MAX_OPEN_FILES; i++){
-        if(!proc->fds[i]) continue;
-        if(!--proc->fds[i]->refcount){
-            if(proc->fds[i]->file_ops->close){
-                proc->fds[i]->file_ops->close(proc->fds[i]);
-            }
-            kfree(proc->fds[i]);
-        }
-    }
-
-    // TODO: re-parent all the children to this process' parent
-    memprofiler_result res1, res2;
-    memprofiler_cfg cfg = { .pid = proc->pid };
-
-    // before + after check of the memory
-    profile(&cfg, &res1);
-
-    reap_virtual_memory(proc->vmem->ttbr, 0);
-
-    profile(&cfg, &res2);
-
-    scheduler();
 }
 
 extern TEST_FN void user();
@@ -277,6 +222,36 @@ void add_test_section_to_scheduler(){
 void add_shell_to_scheduler(){
     // open the main user binary, for now a simple shell, later a desktop or something
     file_t* f = open("/bin/jsh", NULL);
+
+    pcb_t* pcb = pcb_allocate();
+    pcb_init(pcb, NULL);
+
+    // read shell into memory
+    elf_image im;
+    int err = readelf(f, &im, NULL, NULL);
+    if(err != 0){
+        ERROR("Could not create new process.\n");
+        panic();
+    }
+
+    // set return values out of the kernel
+    trap_frame_t* tf = BASE_TRAPFRAME(pcb->kernel_stack);
+    tf->sp_el0 = im.userstack;
+    tf->elr_el1 = im.entrypoint;
+    tf->spsr_el1 = 0;
+
+    pcb->vmem = im.vmem;
+
+    // add it to the schedule
+    add_to_schedule(pcb);
+
+    // make it the current process
+    set_current(pcb);
+}
+
+void add_init_to_scheduler(){
+    // open the main user binary, for now a simple shell, later a desktop or something
+    file_t* f = open("/bin/init", NULL);
 
     pcb_t* pcb = pcb_allocate();
     pcb_init(pcb, NULL);

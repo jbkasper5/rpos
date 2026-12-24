@@ -40,7 +40,7 @@ ifeq ($(DEEPDEBUG), 1)
 endif
 
 ifeq ($(DEBUG), 1)
-    CFLAGS += -DDEBUG -g
+    CFLAGS += -DCONFIG_DEBUG -g
 endif
 
 # OS Detection for mounting

@@ -29,8 +29,8 @@ void keyboard_init(){
     kbd_pipe.ring_size = PAGE_SIZE;
 
     // initialize the wait lists
-    INIT_LIST_HEAD(&kbd_pipe.rd_wait.head);
-    INIT_LIST_HEAD(&kbd_pipe.wr_wait.head);
+    init_waitqueue_head(&kbd_pipe.rd_wait);
+    init_waitqueue_head(&kbd_pipe.wr_wait);
 
     // register the keyboard as active with the IRQ handler
     *flag = 1;
@@ -48,16 +48,7 @@ int keyboard_close(struct file_s* file){
 }
 
 static void wake_listeners(pipe_data_t *p){
-    // spinlock acquire
-    while(!list_empty(&p->rd_wait.head)){
-        wait_queue_entry_t* entry = list_entry(p->rd_wait.head.next, wait_queue_entry_t, entry);
-
-        // call the wait function from the entry (in this case, the wake_kbd function)
-        entry->func(entry);
-
-        // remove the waiter from the queue
-        list_remove(&entry->entry);
-    }
+    __wake_up(&p->rd_wait, WAKE_ALL);
 }
 
 

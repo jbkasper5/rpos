@@ -82,7 +82,9 @@ int kernel_main(){
     // add_test_section_to_scheduler();
 
     // proper drop into user land
-    add_shell_to_scheduler();
+    // add_shell_to_scheduler();
+
+    add_init_to_scheduler();
 
     start_scheduler();
     return 0;

@@ -2,6 +2,7 @@
 
 #include "types/scalar.h"
 #include "io/kprintf.h"
+#include "types/process_types.h"
 
 
 typedef struct {
@@ -16,7 +17,7 @@ typedef struct {
     // FILTER (optional)
     u8   state_mask;  // 0 => all; else (1<<PAGE_BUDDY)|... to restrict
     bool only_shared; // refcount > 1 only
-    u32  pid;         // 0 => all; else only this owner  (see caveat)
+    pcb_t*  pcb;         // NULL = All, otherwise specified PCB
 
     // LAYOUT
     u32  per_line;    // 0 => 64

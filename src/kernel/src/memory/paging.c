@@ -246,37 +246,6 @@ u64 buddy_alloc_pt(){
 }
 
 
-/**
- * @brief Decrements the reference count for a block
- * @return          Address of the page. Assumes this is the head     
- */
-u64 decrement_ref(void* addr){
-    u64 pfn = va_to_pa((u64) addr) >> 12;
-
-    page_frame_t* base = (page_frame_t*) page_frame_array_start();
-    page_frame_t* pf = base + pfn;
-
-    if(pf->flags.bits.state == PAGE_RESERVED){
-        return -2;
-    }
-
-    if(!(pf->flags.bits.flags & PAGE_BUDDY_HEAD)){
-        WARNING("Attempting to decrement refcount of non-head page.\n");
-        return -1;
-    }
-
-    // decrement the refcount of the head page
-    pf->refcount--;
-
-    // if refcount for the page hit 0, free it
-    if(!pf->refcount){
-        buddy_free(addr);
-    }
-
-    return pf->refcount;
-}
-
-
 void set_page_owner(void* page_addr, page_state new_owner){
     u64 pfn = va_to_pa((u64) page_addr) >> 12;
 
@@ -455,21 +424,4 @@ void* clone_virtual_memory(pte* parent_table){
     flush_tlb();
 
     return (void*) new_l0_table;
-}
-
-void reap_virtual_memory(pte* parent_table, u32 level){
-    u32 n_entries = PAGE_SIZE / 8;
-    for(int i = 0; i < n_entries; i++){
-        if(!parent_table[i].md.valid) continue;
-
-        if(level < 3 && parent_table[i].td.type == 1) {
-            // This is a table, recurse!
-            reap_virtual_memory((pte*) pa_to_va(parent_table[i].td.address << 12), level + 1);
-        }else{
-            // check if page pointed to by the 
-            decrement_ref((void*) pa_to_va(parent_table[i].md.address << 12));
-        }
-    }
-
-    decrement_ref(parent_table);
 }

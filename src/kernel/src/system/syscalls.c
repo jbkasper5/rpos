@@ -13,11 +13,14 @@
 #include "memory/memprofiler.h"
 #include "types/filesystem_types.h"
 #include "types/kernel_types.h"
+#include "synchronization/wait.h"
+#include "filesystem/paths.h"
 
 #include "uabi/rpos/ioctls.h"
 #include "uabi/rpos/mman.h"
 #include "uabi/rpos/errno.h"
 #include "uabi/rpos/uio.h"
+#include "uabi/rpos/wait.h"
 
 u64 handle_syscall(u64 x0, u64 x1, u64 x2, u64 x3, u64 x4, u64 x5, u64 syscall_number){
     if(syscall_number != 63) {
@@ -52,7 +55,26 @@ u64 sys_chdir(u64 filename, u64, u64, u64, u64, u64){
     file_t* f = open(filename, NULL);
 
     if(!IS_ERR(f)){
-        // memcpy(current->cwd, filename, MAX_LEN);
+        char* new_dir_buf = kmalloc(MAX_PATH);
+
+        int new_len = path_join(new_dir_buf, MAX_PATH, current->cwd, filename);
+        if(IS_ERR(new_len)) {
+            kfree(new_dir_buf);
+            return new_len;
+        }
+
+        new_len = path_clean(new_dir_buf);
+        if(IS_ERR(new_len)) {
+            kfree(new_dir_buf);
+            return new_len;
+        }
+
+        memcpy(current->cwd, new_dir_buf, new_len);
+        current->cwd[new_len] = '\0';
+
+        kfree(new_dir_buf);
+
+        return 0;
     }else{
         return -ENOENT;
     }
@@ -116,7 +138,7 @@ u64 sys_writev(u64 fd, u64 vec,	u64 vlen, u64, u64, u64){
 }
 
 u64 sys_getdents64(u64 fd, u64 dirent, u64 count, u64, u64, u64){
-    INFO("sys_getdents() on fd %d\n", fd);
+    DEBUG("sys_getdents() on fd %d\n", fd);
     pcb_t* current = get_current();
 
     if(fd > MAX_OPEN_FILES) return -EBADF;
@@ -124,7 +146,7 @@ u64 sys_getdents64(u64 fd, u64 dirent, u64 count, u64, u64, u64){
     file_t* f = current->fds[fd];
     if(!f) return -EBADF;
 
-    INFO("file pointer: 0x%x\n", f);
+    DEBUG("file pointer: 0x%x\n", f);
 
     // set up the pointer to the dirent
     linux_dirent64* ldiren = (linux_dirent64*) dirent;
@@ -280,6 +302,11 @@ u64 sys_clock_gettime(u64 clock, u64 kernel_timespec, u64, u64, u64, u64){
     return 0;
 }
 
+u64 sys_reboot(u64 magic1, u64 magic2, u64 cmd, u64 arg, u64, u64){
+    // example in arch/arm/mach-bcm283x/reset.c, no defined docs
+    while(1);
+}
+
 u64 sys_mmap(u64 addr, u64 len, u64 prot, u64 flags, u64 fd, u64 offset){
     u64 start_addr = ALIGN_DOWN(addr, PAGE_SIZE);
     u64 end_addr = ALIGN_UP(addr + len, PAGE_SIZE);
@@ -291,7 +318,7 @@ u64 sys_mmap(u64 addr, u64 len, u64 prot, u64 flags, u64 fd, u64 offset){
 
         // start address lies within an existing VMA
         if(v->start < addr && v->end > addr){
-            INFO("Found VMA containing requested mem.\n");
+            DEBUG("Found VMA containing requested mem.\n");
             found_vma = v;
         }
     }
@@ -312,7 +339,7 @@ u64 sys_mmap(u64 addr, u64 len, u64 prot, u64 flags, u64 fd, u64 offset){
         found_vma->permissions = prot;
         list_add(&found_vma->list, &current->vmem->vmas);
     }else{
-        INFO("Attempting to modify existing VMA to fit request...\n");
+        DEBUG("Attempting to modify existing VMA to fit request...\n");
     }
 
     return found_vma->start;
@@ -327,7 +354,7 @@ u64 sys_brk(u64 addr, u64, u64, u64, u64, u64){
     vma* heap_vma = current->vmem->heap_vma;
 
     if(!heap_vma){
-        INFO("Heap VMA not initialized.\n");
+        DEBUG("Heap VMA not initialized.\n");
 
         heap_vma = (vma*) kmalloc(sizeof(vma));
 
@@ -339,7 +366,7 @@ u64 sys_brk(u64 addr, u64, u64, u64, u64, u64){
 
         current->vmem->heap_vma = heap_vma;
     }else{
-        INFO("Found heap VMA with [0x%x, 0x%x]\n", heap_vma->start, heap_vma->end);
+        DEBUG("Found heap VMA with [0x%x, 0x%x]\n", heap_vma->start, heap_vma->end);
 
         // force the address to lie on a page boundary
         addr = ALIGN_UP(addr, PAGE_SIZE);
@@ -427,14 +454,14 @@ u64 sys_getcwd(u64 buffer, u64 size, u64, u64, u64, u64){
 
 u64 sys_exit(u64 status, u64, u64, u64, u64, u64){
     pcb_t* current = get_current();
-    INFO("Current running process number: %d\n", current->pid);
+    DEBUG("Current running process number: %d\n", current->pid);
     reap(current);
     return SYS_SUCCESS;
 }
 
 u64 sys_exit_group(u64 status, u64, u64, u64, u64, u64){
     pcb_t* current = get_current();
-    INFO("Current running process number: %d\n", current->pid);
+    DEBUG("Current running process number: %d\n", current->pid);
     reap(current);
     return SYS_SUCCESS;
 }
@@ -476,7 +503,7 @@ u64 sys_openat(u64 dirfd, u64 path, u64 flags, u64 mode, u64, u64){
 }
 
 u64 sys_ioctl(u64 fd, u64 cmd, u64 arg, u64, u64, u64){
-    INFO("Handling IOCTL Request: fd=%d, cmd=0x%x, arg=0x%x\n", fd, cmd, arg);
+    DEBUG("Handling IOCTL Request: fd=%d, cmd=0x%x, arg=0x%x\n", fd, cmd, arg);
     pcb_t* current = get_current();  
     if(current->fds[fd] && current->fds[fd]->file_ops->ioctl){
         return current->fds[fd]->file_ops->ioctl(current->fds[fd], cmd, arg);
@@ -514,18 +541,18 @@ u64 sys_fork(u64, u64, u64, u64, u64, u64){
     // add cloned process to the scheduler
     add_to_schedule(newproc);
 
-    int pid = newproc->pid;
+    pid_t pid = newproc->pid;
 
     // add the new child into the parent's children list
     list_add(&newproc->siblings, &current->children);
 
-    memprofiler_cfg cfg = { .pid = current->pid };
+    memprofiler_cfg cfg = { .pcb = current };
 
 
     DEBUG("Parent process memprofile: \n");
     profile(&cfg, NULL);
 
-    cfg.pid = pid;
+    cfg.pcb = newproc;
 
     DEBUG("New child process memprofile: \n");
     profile(&cfg, NULL);
@@ -536,30 +563,25 @@ u64 sys_fork(u64, u64, u64, u64, u64, u64){
 
 u64 sys_waitid(u64 pid, u64, u64, u64, u64, u64){
     pcb_t* current = get_current();
+    i32 exit_status;
+    return do_wait(current, pid, &exit_status);
+}
 
-    if(list_empty(&current->children)){
-        return ECHILD;
-    }
+u64 sys_wait4(u64 pid, u64 start_addr, u64 options, u64 ru, u64, u64){
+    pcb_t* current = get_current();
 
-    pcb_t* child = NULL;
-    bool found = FALSE;
-    INFO("Checking children for pid %d...\n", pid);
-    for (list_head_t* p = current->children.next; p != &current->children; p = p->next) {
-        child = list_entry(p, pcb_t, siblings);
-        INFO("Child found: %d\n", child->pid);
-        if(child->pid == pid){
-            found = TRUE;
-            break;
-        }
-    }
+    // either -ECHILD (not found), 0 (found, not reaped), pid (found + reaped)
+    pid_t p;
+    i32 exit_status;
+    i32 ops = (i32) options;
 
-    if(found){
-        current->waiting_on = pid;
-        while(TRUE){
-            if(child->state == PROCESS_TERMINATED) break;
-            deschedule();  
-        }
+    if(ops & WNOHANG){
+        p = do_wait(current, (pid_t) pid, &exit_status);
+    }else{
+        wait_event(current->child_wait, (p = do_wait(current, (pid_t) pid, &exit_status)));
     }
+    
+    return p;
 }
 
 u64 sys_futex(u64 addr, u64 op, u64 val, u64 utime, u64 addr2, u64 val2){
@@ -581,48 +603,73 @@ u64 sys_futex(u64 addr, u64 op, u64 val, u64 utime, u64 addr2, u64 val2){
 }
 
 u64 sys_scratch(u64, u64, u64, u64, u64, u64){
-    pcb_t* current = get_current();
+    // pcb_t* current = get_current();
 
-    size_t offset;
+    // size_t offset;
 
-    // get the disk sector corresponding to the root inode
-    u64 root_sector = inode_to_sector(2, &offset);
+    // // get the disk sector corresponding to the root inode
+    // u64 root_sector = inode_to_sector(2, &offset);
 
-    // read root sector into memory
-    emmc_seek_sector(root_sector);
-    emmc_read(rootfs.block_buf, sizeof(ext4_block));
+    // // read root sector into memory
+    // emmc_seek_sector(root_sector);
+    // emmc_read(rootfs.block_buf, sizeof(ext4_block));
 
-    // advance to the offset within the sector provided by inode_to_sector
-    ext4_inode* inode = (ext4_inode*) UNSCALED_POINTER_ADD(rootfs.block_buf, offset);
+    // // advance to the offset within the sector provided by inode_to_sector
+    // ext4_inode* inode = (ext4_inode*) UNSCALED_POINTER_ADD(rootfs.block_buf, offset);
 
-    // get the inode block 
-    u32 dirblock = inode->i_block[0];
+    // // get the inode block 
+    // u32 dirblock = inode->i_block[0];
 
-    // convert it to a sector and offset it from the start sector
-    u32 dirsector = 0x104000 + dirblock * 8;
+    // // convert it to a sector and offset it from the start sector
+    // u32 dirsector = 0x104000 + dirblock * 8;
 
-    // read the directory's sector
-    emmc_seek_sector(dirsector);
-    emmc_read(rootfs.block_buf, sizeof(ext4_block));
+    // // read the directory's sector
+    // emmc_seek_sector(dirsector);
+    // emmc_read(rootfs.block_buf, sizeof(ext4_block));
 
-    // get the inode number for the `bin` folder, then convert it to a sector
-    u64 bin_inode_num = inode_from_directory((ext4_dir_entry*) rootfs.block_buf, "bin");
-    u64 bin_sector = inode_to_sector(bin_inode_num, &offset);
+    // // get the inode number for the `bin` folder, then convert it to a sector
+    // u64 bin_inode_num = inode_from_directory((ext4_dir_entry*) rootfs.block_buf, "bin");
+    // u64 bin_sector = inode_to_sector(bin_inode_num, &offset);
 
-    // seek to the new sector and read it into memory
-    emmc_seek_sector(bin_sector);
-    emmc_read(rootfs.block_buf, sizeof(ext4_block));
+    // // seek to the new sector and read it into memory
+    // emmc_seek_sector(bin_sector);
+    // emmc_read(rootfs.block_buf, sizeof(ext4_block));
 
-    // get the inode for the directory
-    inode = (ext4_inode*) UNSCALED_POINTER_ADD(rootfs.block_buf, offset);
+    // // get the inode for the directory
+    // inode = (ext4_inode*) UNSCALED_POINTER_ADD(rootfs.block_buf, offset);
 
 
-    dirblock = inode->i_block[0];
-    dirsector = 0x104000 + dirblock * 8;
+    // dirblock = inode->i_block[0];
+    // dirsector = 0x104000 + dirblock * 8;
 
-    emmc_seek_sector(dirsector);
-    emmc_read(rootfs.block_buf, sizeof(ext4_block));
+    // emmc_seek_sector(dirsector);
+    // emmc_read(rootfs.block_buf, sizeof(ext4_block));
 
-    // print it out
-    print_dir((ext4_dir_entry*) rootfs.block_buf);
+    // // print it out
+    // print_dir((ext4_dir_entry*) rootfs.block_buf);
+
+
+
+    char str1[] = "/..";
+    char str2[] = "/a/..";
+    char str3[] = "/a/b/../c";
+    char str4[] = "/a/./b/";
+    char str5[] = "/...";
+    char str6[] = "//a//";
+
+
+    path_clean(str1);
+    DEBUG("STR1 after: %s\n", str1);
+    path_clean(str2);
+    DEBUG("STR2 after: %s\n", str2);
+    path_clean(str3);
+    DEBUG("STR3 after: %s\n", str3);
+    path_clean(str4);
+    DEBUG("STR4 after: %s\n", str4);
+    path_clean(str5);
+    DEBUG("STR5 after: %s\n", str5);
+    path_clean(str6);
+    DEBUG("STR6 after: %s\n", str6);
+
+    DEBUG("Test complete.\n");
 }

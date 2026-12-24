@@ -19,7 +19,7 @@ extern bool kernel_log_ready;
     kprintf(__VA_ARGS__);                                             \
 } while(0)
 
-#ifdef DEBUG
+#ifdef CONFIG_DEBUG
 #define DEBUG(...)   LOG("35", "DEBUG",   __VA_ARGS__)
 #else
 #define DEBUG(...)

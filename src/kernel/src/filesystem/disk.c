@@ -81,7 +81,7 @@ void print_dir(ext4_dir_entry* dir){
         }
 
         // process the entry
-        INFO("%s\n", name);
+        DEBUG("%s\n", name);
 
         // move to next entry
         offset += entry->rec_len;
@@ -128,7 +128,7 @@ static size_t read_superblock(){
 
     ext4_dir_entry* dir = (ext4_dir_entry*) rootfs.block_buf;
 
-    INFO("\n\n> ls\n");
+    DEBUG("\n\n> ls\n");
 
     print_dir(dir);
 
@@ -152,7 +152,7 @@ size_t read_dir(size_t sector_num){
     emmc_seek_sector(dirsector);
     emmc_read(rootfs.block_buf, sizeof(ext4_block));
 
-    INFO("\n\n> ls /lib\n");
+    DEBUG("\n\n> ls /lib\n");
 
     print_dir((ext4_dir_entry*) rootfs.block_buf);
 }
@@ -216,7 +216,7 @@ u64 inode_from_directory(ext4_dir_entry* dir, const char* name){
  * @return Sector of the inode table
  */
 ext4_inode* lookup(ext4_inode* dirnode, char* name){
-    INFO("Looking up '%s'...\n", name);
+    DEBUG("Looking up '%s'...\n", name);
 
     for(int i = 0; i < 15; i++){
         u64 block = dirnode->i_block[i];
@@ -230,7 +230,7 @@ ext4_inode* lookup(ext4_inode* dirnode, char* name){
         read_block(rootfs.block_buf, block);
         u64 inode_num = inode_from_directory((ext4_dir_entry*)rootfs.block_buf, name);
         if(inode_num != NULL){
-            INFO("Found inode number: %d\n", inode_num);
+            DEBUG("Found inode number: %d\n", inode_num);
             read_inode(dirnode, inode_num);
             return dirnode;
         }
@@ -267,9 +267,9 @@ void filesystem_init(){
     INFO("Parsing ext4 filesystem...\n");
     INFO("SUPERBLOCK VOLUME: \e[36m%s\e[0m\n", sb->s_volume_name);
     INFO("SUPERBLOCK MAGIC: 0x%x\n", sb->s_magic);
-    INFO("BLOCK SIZE: 0x%x\n", block_size);
-    INFO("INODE SIZE: 0x%x\n", inode_size);
-    INFO("INODES PER BLOCK: %d\n", block_size / inode_size);
+    DEBUG("BLOCK SIZE: 0x%x\n", block_size);
+    DEBUG("INODE SIZE: 0x%x\n", inode_size);
+    DEBUG("INODES PER BLOCK: %d\n", block_size / inode_size);
 
     emmc_seek_sector(GROUP_DESC_SECTOR);
     emmc_read((u8*)group_descriptor_table, sizeof(ext4_block) * 8);

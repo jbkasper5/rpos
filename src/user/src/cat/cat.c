@@ -12,8 +12,13 @@ static void read_file(FILE* f){
 
     // read and print the buffer
     while((bytes_read = fread(buf, sizeof(char), bufsize, f))){
-        if(bytes_read) buf[bytes_read] = '\0';
+        if(bytes_read){
+            buf[bytes_read] = '\0';
+        }
         printf("%s\n", buf);
+    }
+    if(ferror(f)){
+        perror("cat");
     }
 }
 
