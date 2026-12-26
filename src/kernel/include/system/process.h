@@ -36,12 +36,9 @@ void vmem_free(proc_virt_mem_t* vmem);
 u64 ustack_alloc(proc_virt_mem_t* vmem, u64 argv);
 
 int fd_alloc(pcb_t* proc, file_t* file);
-void check_and_reap(u64* old_kernel_stack);
 u32 atomic_increment(u64 address, u32 increment);
 
 void reap(pcb_t* pcb);
-
-int wait();
 
 void set_state(pcb_t* pcb, enum PROC_STATE state);
 

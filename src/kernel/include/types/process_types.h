@@ -54,7 +54,6 @@ typedef struct pcb_s {
     enum EXIT_STATUS exit_status;
 
     pid_t pid;
-    pid_t waiting_on;
 
     list_head_t proclist;
     list_head_t runqueue;

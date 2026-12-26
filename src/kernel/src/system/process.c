@@ -180,9 +180,6 @@ pcb_t* pcb_allocate(){
 
     init_waitqueue_head(&process->child_wait);
 
-    // not waiting on anyone by default
-    process->waiting_on = WAITING_NONE;
-
     // set up the kernel stack with the trampoline out of EL1
     process->kernel_stack = (u64) initialize_proc_kstack();
     if(!process->kernel_stack){
@@ -345,6 +342,9 @@ void reap(pcb_t* pcb){
     // before + after check of the memory
     profile(&cfg, &res1);
 
+    pcb_t* current = get_current();
+    switch_user_tlb(current->vmem->ttbr);
+
     // reap the process' virtual memory structures
     vmem_free(pcb->vmem);
 
@@ -442,44 +442,4 @@ u64 ustack_alloc(proc_virt_mem_t* vmem, u64 argv){
     s[nslots - 1] = 0;
 
     return sp;
-}
-
-void check_and_reap(u64* old_kernel_stack){
-    // recover the old pcb from the kernel stack pointer
-    pcb_t* old_pcb = (pcb_t*) ((char*)(old_kernel_stack) - offsetof(pcb_t, kernel_stack));
-
-
-    // free the old processes kernel stack if the previous process was terminated
-    if(old_pcb->state == PROCESS_TERMINATED){
-        pcb_free(old_pcb);
-    }
-}
-
-int wait(){
-    // pcb_t* current = get_current();
-
-    // if(list_empty(&current->children)){
-    //     return -ECHILD;
-    // }
-
-    // pcb_t* child = NULL;
-    // bool found = FALSE;
-    // DEBUG("Checking children for pid %d...\n", pid);
-    // for (list_head_t* p = current->children.next; p != &current->children; p = p->next) {
-    //     child = list_entry(p, pcb_t, siblings);
-    //     DEBUG("Child found: %d\n", child->pid);
-    //     if(child->pid == pid){
-    //         found = TRUE;
-    //         break;
-    //     }
-    // }
-
-    // if(found){
-    //     current->waiting_on = pid;
-    //     while(TRUE){
-    //         if(child->state == PROCESS_TERMINATED) break;
-    //         deschedule();  
-    //     }
-    // }
-    return 0;
 }

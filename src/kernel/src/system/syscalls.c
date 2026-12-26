@@ -22,6 +22,8 @@
 #include "uabi/rpos/uio.h"
 #include "uabi/rpos/wait.h"
 
+extern void switch_user_tlb(u64);
+
 u64 handle_syscall(u64 x0, u64 x1, u64 x2, u64 x3, u64 x4, u64 x5, u64 syscall_number){
     if(syscall_number != 63) {
         DEBUG("Syscall Number: %d\n", syscall_number);
@@ -414,10 +416,11 @@ u64 sys_execve(u64 path, u64 argv, u64 envp, u64, u64, u64){
         }
 
         pcb_t* current = get_current();
-
-        // free_vmem(current->vmem);
-
+        proc_virt_mem_t* vmem_to_free = current->vmem;
         current->vmem = im.vmem;
+        switch_user_tlb(va_to_pa(im.vmem->ttbr));
+
+        vmem_free(vmem_to_free);
 
         trap_frame_t* tf = BASE_TRAPFRAME(current->kernel_stack);
         tf->sp_el0 = im.userstack;
@@ -454,6 +457,9 @@ u64 sys_getcwd(u64 buffer, u64 size, u64, u64, u64, u64){
 
 u64 sys_exit(u64 status, u64, u64, u64, u64, u64){
     pcb_t* current = get_current();
+
+    if(current->pid == 1) panic();
+
     DEBUG("Current running process number: %d\n", current->pid);
     reap(current);
     return SYS_SUCCESS;
@@ -461,6 +467,9 @@ u64 sys_exit(u64 status, u64, u64, u64, u64, u64){
 
 u64 sys_exit_group(u64 status, u64, u64, u64, u64, u64){
     pcb_t* current = get_current();
+
+    if(current->pid == 1) panic();
+
     DEBUG("Current running process number: %d\n", current->pid);
     reap(current);
     return SYS_SUCCESS;

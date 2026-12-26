@@ -108,10 +108,9 @@ void handle_el0_fault(u64 faulting_address, u64 exception_status){
 
     // list valid vmas 
     DEBUG("VMAs found for process: \n");
-    for (list_head_t* p = current->vmem->vmas.prev; p != &current->vmem->vmas; p = p->prev){
 
-        // copy parent process VMA into new child VMA list
-        vma* v = list_entry(p, vma, list);
+    vma* v;
+    list_for_each_entry(v, &current->vmem->vmas, list){
         if((faulting_address >= v->start) && (faulting_address < v->end)){
             DEBUG("\t[0x%x, 0x%x] -> true\n", v->start, v->end);
         }else{
