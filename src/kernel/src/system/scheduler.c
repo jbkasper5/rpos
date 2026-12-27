@@ -83,6 +83,7 @@ void scheduler_init(){
     set_current(grim_reaper_proc);
 
     memcpy(idle_proc->cwd, ROOT_PATH, MAX_PATH);
+    idle_proc->cwd_inode = ROOT_INODE_NUM;
 
     trap_frame_t* tf = BASE_TRAPFRAME(idle_proc->kernel_stack);
 

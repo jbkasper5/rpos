@@ -1,8 +1,9 @@
 #include "filesystem/disk.h"
 #include "io/kprintf.h"
-#include "macros.h"
 #include "memory/mem.h"
 #include "memory/kmalloc.h"
+
+#include "uabi/rpos/errno.h"
 
 fs rootfs;
 
@@ -164,16 +165,23 @@ void read_block(void* buf, u32 block_num){
     emmc_read((u8*)buf, sizeof(ext4_block));
 }
 
-void read_inode(void* buf, u32 inode_num){
+i64 read_inode(void* buf, u32 inode_num){
     size_t offset;
     size_t inode_sector = inode_to_sector(inode_num, &offset);
 
-    emmc_seek_sector(inode_sector);
-    emmc_read(rootfs.block_buf, sizeof(ext4_block));
+    i64 err = emmc_seek_sector(inode_sector);
+
+    if(IS_ERR(err)) return err;
+
+    err = emmc_read(rootfs.block_buf, sizeof(ext4_block));
+
+    if(IS_ERR(err)) return err;
 
     ext4_inode* inode = (ext4_inode*) UNSCALED_POINTER_ADD(rootfs.block_buf, offset);
     
     memcpy(buf, inode, inode_size);
+
+    return 0;
 }
 
 u64 inode_from_directory(ext4_dir_entry* dir, const char* name){
@@ -215,7 +223,7 @@ u64 inode_from_directory(ext4_dir_entry* dir, const char* name){
  * @brief Reads the superblock and returns the sector of the inode table. Overwrites dirnode
  * @return Sector of the inode table
  */
-ext4_inode* lookup(ext4_inode* dirnode, char* name){
+u64 lookup(ext4_inode* dirnode, char* name){
     DEBUG("Looking up '%s'...\n", name);
 
     for(int i = 0; i < 15; i++){
@@ -231,11 +239,10 @@ ext4_inode* lookup(ext4_inode* dirnode, char* name){
         u64 inode_num = inode_from_directory((ext4_dir_entry*)rootfs.block_buf, name);
         if(inode_num != NULL){
             DEBUG("Found inode number: %d\n", inode_num);
-            read_inode(dirnode, inode_num);
-            return dirnode;
+            return inode_num;
         }
     }
-    return NULL;
+    return -ENOENT;
 }
 
 void filesystem_init(){

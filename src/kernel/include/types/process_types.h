@@ -65,6 +65,7 @@ typedef struct pcb_s {
     wait_queue_head_t child_wait;
 
     char* cwd;
+    u64 cwd_inode;
 
     vma* heap_vma;
 

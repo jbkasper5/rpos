@@ -24,7 +24,7 @@ ext4_inode* pathname_to_inode(const char* pathname, ext4_inode* startnode){
     char* str = (char*) kmalloc(len + 1);
     if(!str){
         ERROR("OUT OF MEMORY.\n");
-        return NULL;
+        return ERR_PTR(-ENOMEM);
     }
     memcpy(str, pathname, len);
     str[len] = '\0';
@@ -34,13 +34,16 @@ ext4_inode* pathname_to_inode(const char* pathname, ext4_inode* startnode){
 
     ext4_inode* nodeptr = kmalloc(sizeof(ext4_inode));
     memcpy(nodeptr, startnode, sizeof(ext4_inode));
+    u64 inode;
 
     while(token){
-        nodeptr = lookup(nodeptr, token);
-        if(!nodeptr){
+        inode = lookup(nodeptr, token);
+        if(IS_ERR(inode)){
             WARNING("FILE NOT FOUND. Could not resolve '%s' in '%s'.\n", token, pathname);
-            return NULL;
+            kfree(str);
+            return ERR_PTR(-ENOENT);
         }
+        read_inode(nodeptr, inode);
         token = strtok(NULL, '/', &savestr);
     }
 

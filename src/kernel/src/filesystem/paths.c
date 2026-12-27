@@ -1,5 +1,6 @@
 #include "filesystem/paths.h"
 
+
 static void consume(char** destp, char** srcp, int chars){
     char* dest = *destp;
     char* src = *srcp;
@@ -151,4 +152,59 @@ i64 path_join(char* dest, size_t dest_size, const char* base_str, const char* ne
 
     // return the new string length
     return base_len + append_len + 1;
+}
+
+u64 resolve_path(const char* path, u64 start_inode, path_properties* p){
+    u32 len = strlen(path);
+    char* str = (char*) kmalloc(len + 1);
+    if(!str){
+        return -ENOMEM;
+    }
+    ext4_inode* nodeptr = (ext4_inode*) kmalloc(sizeof(ext4_inode));
+    if(!nodeptr){
+        kfree(str);
+        return -ENOMEM;
+    }
+
+    memcpy(str, path, len);
+    str[len] = '\0';
+
+    char* savestr;
+    char* token = strtok(str, '/', &savestr);
+
+    i64 err = read_inode(nodeptr, start_inode);
+
+    if(IS_ERR(err)){
+        kfree(str);
+        kfree(nodeptr);
+        return err;
+    }
+
+    u64 inode = start_inode;
+
+    while(token){
+        inode = lookup(nodeptr, token);
+        if(IS_ERR(inode)){
+            WARNING("FILE NOT FOUND. Could not resolve '%s' in '%s'.\n", token, path);
+            kfree(str);
+            kfree(nodeptr);
+            return -ENOENT;
+        }
+        err = read_inode(nodeptr, inode);
+        if(IS_ERR(err)){
+            kfree(str);
+            kfree(nodeptr);
+            return -ENOENT;
+        }
+        token = strtok(NULL, '/', &savestr);
+    }
+
+    p->inode = inode;
+    p->mode = nodeptr->i_mode;
+    p->size = file_size(nodeptr);
+
+    kfree(str);
+    kfree(nodeptr);
+
+    return inode;
 }

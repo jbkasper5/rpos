@@ -4,7 +4,7 @@
 int check_builtin(char* cmd){
     int arr_size = sizeof(builtins) / sizeof(builtins[0]);
     for(int i = 0; i < arr_size; i++){
-        if(strncmp(cmd, builtins[i], strlen(builtins[i])) == 0){
+        if(strcmp(cmd, builtins[i]) == 0){
             return i;
         }
     }
@@ -42,13 +42,11 @@ int bi_cd(int argc, char** argv){
         ret = chdir("/");
     }
 
-    printf("Ret is: %d\n", ret);
-
-    if(ret){
-        printf("ERR: Unexpected return from `chdir`: %d\n", ret);
+    if(ret < 0){
+        printf("%s\n", strerror(errno));
     }
 
-    return 0;
+    return ret;
 }
 
 int bi_exit(int argc, char** argv){

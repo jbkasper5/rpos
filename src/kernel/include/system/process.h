@@ -25,6 +25,7 @@ extern pcb_t* grim_reaper_proc;
 
 #define MAX_PATH                    4096
 #define ROOT_PATH                   "/"
+#define ROOT_INODE_NUM              2
 
 
 pcb_t* pcb_allocate();

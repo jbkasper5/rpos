@@ -223,6 +223,7 @@ static int initialize_from_pcb(pcb_t* proc, pcb_t* cloneproc){
     }
 
     memcpy(proc->cwd, cloneproc->cwd, MAX_PATH);
+    proc->cwd_inode = cloneproc->cwd_inode;
 
     trap_frame_t* clone_tf = BASE_TRAPFRAME(cloneproc->kernel_stack);
     trap_frame_t* proc_tf = BASE_TRAPFRAME(proc->kernel_stack);
@@ -297,6 +298,8 @@ static int initialize_fresh(pcb_t* proc){
     // if we're not forking from a process, assign the cwd to the root
     proc->cwd[0] = '/';
     proc->cwd[1] = '\0';
+
+    proc->cwd_inode = 2;
 
     return TRUE;
 }

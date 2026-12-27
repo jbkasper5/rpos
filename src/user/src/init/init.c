@@ -2,6 +2,10 @@
 
 int main(){
     int status;
+
+    // TODO: change this to a proper home directory later
+    chdir("/");
+
     pid_t pid = fork();
 
     // child = shell process

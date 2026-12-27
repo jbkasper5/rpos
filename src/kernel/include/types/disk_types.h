@@ -51,6 +51,7 @@ typedef enum IMODE{
     S_IFREG     = 0x8000, // Regular File
     S_IFLNK     = 0xA000, // Symlink
     S_IFSOCK    = 0xC000, // Socket
+    S_IFMT      = 0xF000,
 };
 
 typedef struct {

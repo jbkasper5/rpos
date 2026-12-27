@@ -22,6 +22,7 @@ int readelf(file_t* file, elf_image* ret, u64 argv, u64 envp){
     // check magic
     if(magic != ELF_MAGIC){
         ERROR("File is not an ELF executable.\n");
+        kfree(block);
         return -ENOEXEC;
     }
 
@@ -86,6 +87,13 @@ int readelf(file_t* file, elf_image* ret, u64 argv, u64 envp){
             // allocate physical block to contain the data we wish to store
             phys_block = buddy_alloc(PAGE_SIZE);
 
+            // check the allocation
+            if(!phys_block){
+                kfree(block);
+                vmem_free(vmem);
+                return -ENOMEM;
+            }
+
             // zero the user page
             memset((void*) phys_block, 0, PAGE_SIZE);
 
@@ -122,6 +130,9 @@ int readelf(file_t* file, elf_image* ret, u64 argv, u64 envp){
 
     // set the virtual memory return value
     ret->vmem = vmem;
+
+    // free the block we allocated to read the ELF data
+    kfree(block);
 
     // return 0 on success
     return 0;

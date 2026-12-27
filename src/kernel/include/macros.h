@@ -2,6 +2,7 @@
 #define __MACROS_H__
 
 #include "types/scalar.h"
+#include "uabi/rpos/errno.h"
 
 // decomissioned
 // double seconds_since_boot();

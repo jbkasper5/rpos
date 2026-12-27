@@ -18,8 +18,13 @@ void read_block(void* buf, u32 block_num);
 size_t inode_to_sector(size_t inode_num, size_t* offset);
 u64 inode_from_directory(ext4_dir_entry* dir, const char* name);
 void print_dir(ext4_dir_entry* dir);
-//
 
-ext4_inode* lookup(ext4_inode* dirnode, char* name);
+i64 read_inode(void* buf, u32 inode_num);
+
+u64 lookup(ext4_inode* dirnode, char* name);
+
+static inline u64 file_size(const ext4_inode* node){
+    return (((u64) node->i_size_high << 32) | node->i_size_lo);
+}
 
 #endif

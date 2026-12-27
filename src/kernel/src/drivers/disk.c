@@ -8,10 +8,6 @@
 
 #define INODE_SIZE(node)        ((u64) ((u64) (node)->i_size_high << 32 | (node)->i_size_lo))
 
-static inline u64 file_size(const ext4_inode* node){
-    return (((u64) node->i_size_high << 32) | node->i_size_lo);
-}
-
 int disk_open(struct file_s* file){
     return TRUE;
 }

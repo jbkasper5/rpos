@@ -44,42 +44,39 @@ u64 handle_syscall(u64 x0, u64 x1, u64 x2, u64 x3, u64 x4, u64 x5, u64 syscall_n
 
 u64 sys_chdir(u64 filename, u64, u64, u64, u64, u64){
     pcb_t* current = get_current();
+    char* fname = (char*) filename;
 
-    size_t offset;
+    path_properties p;
+    u64 inode_num = (fname[0] == '/') ? (ROOT_INODE_NUM) : (current->cwd_inode);
+    inode_num = resolve_path(fname, inode_num, &p);
 
-    // get the disk sector corresponding to the root inode
-    u64 root_sector = inode_to_sector(2, &offset);
+    // if inode_num is an error, return it out of the kernel
+    if(IS_ERR(inode_num)) return inode_num;
 
-    // read root sector into memory
-    emmc_seek_sector(root_sector);
-    emmc_read(rootfs.block_buf, sizeof(ext4_block));
+    // if the resolved path is not a directory, don't allow it
+    if((p.mode & S_IFMT) != S_IFDIR) return -ENOTDIR;
 
-    file_t* f = open(filename, NULL);
+    char* new_dir_buf = kmalloc(MAX_PATH);
 
-    if(!IS_ERR(f)){
-        char* new_dir_buf = kmalloc(MAX_PATH);
-
-        int new_len = path_join(new_dir_buf, MAX_PATH, current->cwd, filename);
-        if(IS_ERR(new_len)) {
-            kfree(new_dir_buf);
-            return new_len;
-        }
-
-        new_len = path_clean(new_dir_buf);
-        if(IS_ERR(new_len)) {
-            kfree(new_dir_buf);
-            return new_len;
-        }
-
-        memcpy(current->cwd, new_dir_buf, new_len);
-        current->cwd[new_len] = '\0';
-
+    int new_len = path_join(new_dir_buf, MAX_PATH, current->cwd, fname);
+    if(IS_ERR(new_len)) {
         kfree(new_dir_buf);
-
-        return 0;
-    }else{
-        return -ENOENT;
+        return new_len;
     }
+
+    new_len = path_clean(new_dir_buf);
+    if(IS_ERR(new_len)) {
+        kfree(new_dir_buf);
+        return new_len;
+    }
+
+    memcpy(current->cwd, new_dir_buf, new_len);
+    current->cwd[new_len] = '\0';
+    current->cwd_inode = inode_num;
+
+    kfree(new_dir_buf);
+
+    return 0;
 }
 
 u64 sys_write(u64 fd, u64 buf, u64 count, u64, u64, u64){
@@ -231,7 +228,7 @@ u64 sys_lseek(u64 fd, u64 offset, u64 whence, u64, u64, u64){
         return -ESPIPE;
     }
 
-    u64 file_size = (u64) (inode->i_size_high << 32) | (u64) inode->i_size_lo;
+    u64 fsize = file_size(inode);
     i64 signed_pos = (i64) current->fds[fd]->pos;
     i64 result = 0;
 
@@ -243,7 +240,7 @@ u64 sys_lseek(u64 fd, u64 offset, u64 whence, u64, u64, u64){
             result = signed_pos + (i64) offset;
             break;
         case SEEK_END:
-            result = (i64) file_size + (i64) offset;
+            result = (i64) fsize + (i64) offset;
             break;
         case SEEK_DATA:
             WARNING("SEEK_DATA not implemented yet.\n");
@@ -432,7 +429,7 @@ u64 sys_execve(u64 path, u64 argv, u64 envp, u64, u64, u64){
         
         return 0;
     }else{
-        return -ENOEXEC;
+        return PTR_ERR(f);
     }
 }
 
@@ -486,8 +483,19 @@ u64 sys_openat(u64 dirfd, u64 path, u64 flags, u64 mode, u64, u64){
         // requested filedescriptor is a device/from the VFS
         pcb_t* current = get_current();
         file_t* new_fd = (file_t*) kmalloc(sizeof(file_t));
+
+        if(!new_fd){
+            return -ENOMEM;
+        }
+
         memcpy(new_fd, fd, sizeof(file_t));
         int fd_index = fd_alloc(current, new_fd);
+
+        if(IS_ERR(fd_index)){
+            kfree(new_fd);
+            return fd_index;
+        }
+
         current->fds[fd_index] = new_fd;
 
         // invoke the open procedure for the filedescriptor
@@ -496,19 +504,21 @@ u64 sys_openat(u64 dirfd, u64 path, u64 flags, u64 mode, u64, u64){
     }else{
         // requested file exists on disk
         file_t* f = open((const char*) path, flags);
-        if(IS_ERR(f)){
-            ERROR("Could not open file.\n");
-            return -ENOENT;   
-        }else{
-            pcb_t* current = get_current();
-            int fd_index = fd_alloc(current, f);
-            current->fds[fd_index] = f;
+        if(IS_ERR(f)) return PTR_ERR(f);   
+        
+        pcb_t* current = get_current();
+        int fd_index = fd_alloc(current, f);
 
-            if(f->file_ops && f->file_ops->open) f->file_ops->open(f);
+        if(IS_ERR(fd_index)){
+            kfree(f);
             return fd_index;
         }
+
+        current->fds[fd_index] = f;
+
+        if(f->file_ops && f->file_ops->open) f->file_ops->open(f);
+        return fd_index;
     }
-    return -ENOENT;
 }
 
 u64 sys_ioctl(u64 fd, u64 cmd, u64 arg, u64, u64, u64){
@@ -612,7 +622,7 @@ u64 sys_futex(u64 addr, u64 op, u64 val, u64 utime, u64 addr2, u64 val2){
 }
 
 u64 sys_scratch(u64, u64, u64, u64, u64, u64){
-    // pcb_t* current = get_current();
+    pcb_t* current = get_current();
 
     // size_t offset;
 
@@ -657,28 +667,8 @@ u64 sys_scratch(u64, u64, u64, u64, u64, u64){
     // // print it out
     // print_dir((ext4_dir_entry*) rootfs.block_buf);
 
-
-
-    char str1[] = "/..";
-    char str2[] = "/a/..";
-    char str3[] = "/a/b/../c";
-    char str4[] = "/a/./b/";
-    char str5[] = "/...";
-    char str6[] = "//a//";
-
-
-    path_clean(str1);
-    DEBUG("STR1 after: %s\n", str1);
-    path_clean(str2);
-    DEBUG("STR2 after: %s\n", str2);
-    path_clean(str3);
-    DEBUG("STR3 after: %s\n", str3);
-    path_clean(str4);
-    DEBUG("STR4 after: %s\n", str4);
-    path_clean(str5);
-    DEBUG("STR5 after: %s\n", str5);
-    path_clean(str6);
-    DEBUG("STR6 after: %s\n", str6);
+    path_properties p;
+    resolve_path(current->cwd, current->cwd_inode, &p);
 
     DEBUG("Test complete.\n");
 }
