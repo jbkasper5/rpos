@@ -17,7 +17,7 @@
  */
 #include "test.h"
 #include "host_env.h"
-#include "memory/paging.h"
+#include "mem/paging.h"
 
 #define ULL(x) ((unsigned long long)(x))
 #define MAX_TEST_ORDER 18        /* safe probe start: the buddy_lists top index.

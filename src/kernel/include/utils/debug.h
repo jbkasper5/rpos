@@ -2,7 +2,7 @@
 #define __DEBUG_H__
 
 #include "macros.h"
-#include "types/debug_types.h"
+#include "utils/debug_types.h"
 
 
 #endif

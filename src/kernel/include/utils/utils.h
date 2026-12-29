@@ -2,7 +2,7 @@
 #define __UTILS_H__
 
 #include "macros.h"
-#include "types/scalar.h"
+#include "scalar.h"
 
 
 struct pcb_s; // Forward declare the struct

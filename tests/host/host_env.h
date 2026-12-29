@@ -13,7 +13,7 @@
 #ifndef HOST_ENV_H
 #define HOST_ENV_H
 
-#include "memory/mmap.h"   /* -> paging_types.h (page_frame_t), scalar.h (u64,bool), MAP_* */
+#include "mem/mmap.h"   /* -> paging_types.h (page_frame_t), scalar.h (u64,bool), MAP_* */
 #include "asm_utils.h"      /* page_frame_array_start/end, get_phys_test_region, ... */
 
 #define HOST_RAM_BYTES  (1ULL << 30)   /* 1 GiB of simulated physical RAM        */

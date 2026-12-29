@@ -1,23 +1,23 @@
 #include "macros.h"
-#include "io/kprintf.h"
-#include "system/irq.h"
+#include "utils/kprintf.h"
+#include "arch/irq.h"
 #include "utils/utils.h"
 #include "utils/timer.h"
-#include "io/gpio.h"
-#include "peripherals/gic.h"
-#include "system/scheduler.h"
-#include "memory/mmu.h"
-#include "mailbox/mailbox.h"
-#include "io/lcd.h"
-#include "io/cli.h"
-#include "emmc/emmc.h"
-#include "filesystem/disk.h"
-#include "filesystem/filesystem.h"
-#include "memory/kmalloc.h"
-#include "filesystem/elf.h"
+#include "drivers/gpio.h"
+#include "drivers/peripherals/gic.h"
+#include "arch/scheduler.h"
+#include "mem/mmu.h"
+#include "drivers/mailbox.h"
+#include "drivers/lcd.h"
+#include "drivers/cli.h"
+#include "drivers/emmc.h"
+#include "vfs/ext4/disk.h"
+#include "vfs/filesystem.h"
+#include "mem/kmalloc.h"
+#include "proc/elf.h"
 #include "drivers/dt.h"
 #include "drivers/kbd.h"
-#include "memory/memprofiler.h"
+#include "mem/memprofiler.h"
 
 void hardware_init(){
 
@@ -76,10 +76,6 @@ void hardware_init(){
 
 int kernel_main(){
     hardware_init();
-
-
-    // kernel trampoline for testing things
-    // add_test_section_to_scheduler();
 
     // proper drop into user land
     // add_shell_to_scheduler();

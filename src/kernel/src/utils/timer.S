@@ -1,4 +1,4 @@
-#include "system/scheduler_constants.h"
+#include "arch/scheduler_constants.h"
 
 .section .text
 .globl read_physical_timer

@@ -4,7 +4,7 @@
 #include "macros.h"
 #include "asm_utils.h"
 #include "utils/utils.h"
-#include "types/dt_types.h"
+#include "drivers/dt_types.h"
 
 void device_tree_init();
 

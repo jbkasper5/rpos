@@ -2,7 +2,7 @@
 #define __DATASTRUCTURES_H__
 
 #include "macros.h"
-#include "types/datastructures_types.h"
+#include "utils/datastructures_types.h"
 
 /* ============= PRIORITY QUEUES ============= */
 pq_t* pq_init();

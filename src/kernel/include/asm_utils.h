@@ -21,9 +21,7 @@ extern u64 kernel_end();
 
 extern u64 get_device_tree_start();
 
-extern u64 get_virt_test_region();
-extern u64 get_phys_test_region();
-extern u64 get_test_size();
+extern u64 kernel_src_end();
 
 extern u64 get_core_pcb();
 

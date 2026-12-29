@@ -1,5 +1,5 @@
 #include "macros.h"
-#include "memory/mmap.h"
+#include "mem/mmap.h"
 #include "linker_symbols.h"
 
 extern u64 static_page_region_pages();
@@ -270,18 +270,16 @@ static BOOT_FN void map_page_frame_array(u64* pt){
 static BOOT_FN void map_ram(u64* pt){
     // work around the existing spots to fill all of RAM. Only populates first GIB
 
-    u64 test_section_start = (u64) __test_phys_loc;
-    u64 test_size = (u64) __test_size;
-    u64 test_end = ALIGN_UP(test_section_start + test_size, PAGE_SIZE);
     u64 vb = VIRT_BASE;
+    u64 ram_start = ALIGN_UP(SYM_ABS(__kernel_src_end) - vb, PAGE_SIZE);
 
     // 0x3B400000 is the upper limit for what the CPU can map, videocore GPU takes the rest
-    // 
-    u64 pages_to_map = (0x3B400000 - test_end) / PAGE_SIZE;
+    //
+    u64 pages_to_map = (0x3B400000 - ram_start) / PAGE_SIZE;
 
     // mark the remainder of the first GB as read-write for the kernel
-    // HIDDENDEBUG("func map_ram mapping 0x%x - 0x%x", vb + test_end, vb + test_end + (pages_to_map * PAGE_SIZE));
-    map_lo(vb + test_end, test_end, pages_to_map, pt, RW);
+    // HIDDENDEBUG("func map_ram mapping 0x%x - 0x%x", vb + ram_start, vb + ram_start + (pages_to_map * PAGE_SIZE));
+    map_lo(vb + ram_start, ram_start, pages_to_map, pt, RW);
 }
 // ––––––––––––––––––––––––––––––––––––––––––––––––– //
 

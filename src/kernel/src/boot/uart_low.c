@@ -1,5 +1,5 @@
-#include "io/mini_uart.h"
-#include "io/gpio.h"
+#include "drivers/mini_uart.h"
+#include "drivers/gpio.h"
 #include "macros.h"
 
 extern void delay_lo(u64 ms);

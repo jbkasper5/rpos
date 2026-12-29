@@ -1,5 +1,5 @@
 #include "utils/datastructures.h"
-#include "memory/kmalloc.h"
+#include "mem/kmalloc.h"
 
 trie* trie_init(){
     trie* t = (trie*)kmalloc(sizeof(trie));

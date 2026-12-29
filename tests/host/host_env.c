@@ -20,7 +20,7 @@
 #include "host_env.h"        /* -> memory/mmap.h: page_frame_t, u64, bool, MAP_* */
 #include "asm_utils.h"
 #include "utils/utils.h"
-#include "synchronization/spinlock.h"
+#include "sync/spinlock.h"
 #include "host_sys.h"
 
 #define PFA_PHYS    0x100000ULL   /* frame_metadata base:            1 MiB */
@@ -45,8 +45,7 @@ u64 va_to_pa(u64 va) { ensure_ram(); return (u64)((unsigned char *)(uintptr_t)va
 /* ---- linker / asm accessors ---- */
 u64 page_frame_array_start(void) { ensure_ram(); return (u64)(uintptr_t)(g_ram + PFA_PHYS); }
 u64 page_frame_array_end(void)   { ensure_ram(); return (u64)(uintptr_t)(g_ram + PFA_PHYS + HOST_NPAGES * sizeof(page_frame_t)); }
-u64 get_phys_test_region(void)   { return TEST_PHYS; }
-u64 get_test_size(void)          { return TEST_BYTES; }
+u64 kernel_src_end(void)         { ensure_ram(); return (u64)(uintptr_t)(g_ram + TEST_PHYS + TEST_BYTES); }
 u64 virt_base(void)              { ensure_ram(); return (u64)(uintptr_t)g_ram; }
 
 /* utils.S provides this on-target. The kernel's LOG macro (macros.h) calls it

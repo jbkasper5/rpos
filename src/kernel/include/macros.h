@@ -1,7 +1,7 @@
 #ifndef __MACROS_H__
 #define __MACROS_H__
 
-#include "types/scalar.h"
+#include "scalar.h"
 #include "uabi/rpos/errno.h"
 
 // decomissioned
@@ -61,9 +61,6 @@ extern bool kernel_log_ready;
 #define BOOT_BSS    __attribute__((section(".boot.bss")))
 #define BOOT_RODATA __attribute__((section(".boot.rodata")))
 
-#define TEST_FN         __attribute__((section(".text.test")))
-#define TEST_DATA       __attribute__((section(".test.data")))
-#define TEST_BSS        __attribute__((section(".test.bss")))
 #define TEST_RODATA     __attribute__((section(".test.rodata")))
 
 #define INTERRUPT_ENABLE()        asm volatile("msr daifclr, #0xf")

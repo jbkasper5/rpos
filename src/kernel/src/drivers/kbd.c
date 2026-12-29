@@ -1,8 +1,8 @@
 #include "drivers/kbd.h"
-#include "filedescriptors/pipe.h"
-#include "memory/kmalloc.h"
-#include "filesystem/filesystem.h"
-#include "system/process.h"
+#include "vfs/pipe.h"
+#include "mem/kmalloc.h"
+#include "vfs/filesystem.h"
+#include "proc/process.h"
 
 extern u8 kbd_flag;
 u8* flag = &kbd_flag;
