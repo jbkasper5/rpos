@@ -136,29 +136,6 @@ static size_t read_superblock(){
     return root_dir_start_sector;
 }
 
-size_t read_dir(size_t sector_num){
-    size_t lib_inode = 7340033;
-
-    size_t offset;
-    size_t inode_sector = inode_to_sector(lib_inode, &offset);
-
-    emmc_seek_sector(inode_sector);
-    emmc_read(rootfs.block_buf, sizeof(ext4_block));
-
-    ext4_inode* inode = (ext4_inode*) UNSCALED_POINTER_ADD(rootfs.block_buf, offset);
-
-    u32 dirblock = inode->i_block[0];
-    u32 dirsector = FS_START_SECTOR + dirblock * 8;
-
-    emmc_seek_sector(dirsector);
-    emmc_read(rootfs.block_buf, sizeof(ext4_block));
-
-    DEBUG("\n\n> ls /lib\n");
-
-    print_dir((ext4_dir_entry*) rootfs.block_buf);
-}
-
-
 void read_block(void* buf, u32 block_num){
     u64 block_start_sector = FS_START_SECTOR + (block_num * 8);
     emmc_seek_sector(block_start_sector);
