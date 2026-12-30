@@ -1,16 +1,4 @@
 #include "arch/scheduler.h"
-#include "utils/timer.h"
-#include "utils/kprintf.h"
-#include "drivers/peripherals/gpio.h"
-#include "drivers/gpio.h"
-#include "mem/mem.h"
-#include "mem/mm.h"
-#include "mem/mmap.h"
-#include "arch/kernel_types.h"
-#include "mem/memprofiler.h"
-#include "proc/elf.h"
-
-extern void ret_from_fork();
 
 list_head_t proclist;
 static list_head_t runqueue;
@@ -23,7 +11,6 @@ pcb_t* grim_reaper_proc;
 #define KSTACK_SIZE PAGE_SIZE
 
 static void idle(){
-    u64 i = 0;
     while(TRUE){
         INTERRUPT_ENABLE();
         WFI();
@@ -34,14 +21,6 @@ static void idle(){
 
         scheduler();
     }
-}
-
-static void* initialize_proc_kstack(){
-    // BUG: guard page doesn't actually guard anymore
-    u64 range = buddy_alloc(KSTACK_SIZE + PAGE_SIZE);
-    // map(range + PAGE_SIZE, va_to_pa(range + PAGE_SIZE), 0, MAP_KERNEL | MAP_READ | MAP_WRITE, L0_TABLE);   
-
-    return range + (KSTACK_SIZE + PAGE_SIZE) - 0x10;
 }
 
 static void pre_context_switch(pcb_t* newproc, void* old_sp_buffer){
@@ -87,8 +66,7 @@ void scheduler_init(){
     trap_frame_t* tf = BASE_TRAPFRAME(idle_proc->kernel_stack);
 
     // process 0 is the idle proc
-    tf->elr_el1 = &idle;
-
+    tf->elr_el1 = (u64) &idle;
     // empty out SP and TTBR since the idle process does exactly nothing
     tf->sp_el0 = NULL;
 
@@ -140,7 +118,7 @@ void scheduler(){
     }
 
     // get the current process's kstack pointer
-    u64 old_sp_buffer = &active_process->kernel_stack;
+    void* old_sp_buffer = &active_process->kernel_stack;
 
     // remove the new process from the runqeue since it's getting scheduled in
     if(newproc->pid != 0) list_remove(&newproc->runqueue);
@@ -166,7 +144,7 @@ void start_scheduler(){
     list_remove(&current->runqueue);
     
     // trapframe: 0xffff80003fff1ee0
-    drop_to_user(BASE_TRAPFRAME(current->kernel_stack), va_to_pa(current->vmem->ttbr));
+    drop_to_user((u64) BASE_TRAPFRAME(current->kernel_stack), va_to_pa(current->vmem->ttbr));
 }
 
 void deschedule(){

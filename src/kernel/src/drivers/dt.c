@@ -1,7 +1,4 @@
 #include "drivers/dt.h"
-#include "mem/mem.h"
-#include "utils/datastructures.h"
-#include "vfs/filedescriptors.h"
 
 trie* device_trie;
 

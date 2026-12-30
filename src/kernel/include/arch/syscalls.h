@@ -5,6 +5,7 @@
 #include "uabi/rpos/clone.h"
 #include "macros.h"
 #include "arch/syscalls_types.h"
+#include "arch/scheduler.h"
 
 #define SYS_ERROR           -1ULL
 #define SYS_SUCCESS         0

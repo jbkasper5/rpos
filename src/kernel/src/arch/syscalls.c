@@ -1,5 +1,4 @@
 #include "arch/syscalls.h"
-#include "arch/scheduler.h"
 
 syscall_fn_t syscall_table[SYS_MAX] = {
     [SYS_IOCTL]             = sys_ioctl,

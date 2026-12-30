@@ -1,13 +1,4 @@
 #include "vfs/filesystem.h"
-#include "mem/kmalloc.h"
-#include "mem/mem.h"
-#include "utils/datastructures.h"
-#include "utils/utils.h"
-#include "uabi/rpos/errno.h"
-#include "scalar.h"
-#include "proc/process.h"
-#include "vfs/filedescriptors.h"
-#include "macros.h"
 
 #define DELIMITER   '/'
 #define MAX_NAME    255
@@ -18,40 +9,6 @@ u64 check_vfs(char* path){
     return trie_get(device_trie, path);
 }
 
-ext4_inode* pathname_to_inode(const char* pathname, ext4_inode* startnode){
-    // make a mutable copy of the path
-    u32 len = strlen(pathname);
-    char* str = (char*) kmalloc(len + 1);
-    if(!str){
-        ERROR("OUT OF MEMORY.\n");
-        return ERR_PTR(-ENOMEM);
-    }
-    memcpy(str, pathname, len);
-    str[len] = '\0';
-
-    char* savestr;
-    char* token = strtok(str, '/', &savestr);
-
-    ext4_inode* nodeptr = kmalloc(sizeof(ext4_inode));
-    memcpy(nodeptr, startnode, sizeof(ext4_inode));
-    u64 inode;
-
-    while(token){
-        inode = lookup(nodeptr, token);
-        if(IS_ERR(inode)){
-            WARNING("FILE NOT FOUND. Could not resolve '%s' in '%s'.\n", token, pathname);
-            kfree(str);
-            return ERR_PTR(-ENOENT);
-        }
-        read_inode(nodeptr, inode);
-        token = strtok(NULL, '/', &savestr);
-    }
-
-    kfree(str);
-
-    return nodeptr;
-}
-
 file_t* open(const char* pathname, u32 flags){
     DEBUG("Opening path '%s'\n", pathname);
 
@@ -60,60 +17,44 @@ file_t* open(const char* pathname, u32 flags){
         return ERR_PTR(-ENOENT);
     }
 
-    ext4_inode* nodeptr = (ext4_inode*) kmalloc(sizeof(ext4_inode));
-    memcpy(nodeptr, rootfs.root_inode, sizeof(ext4_inode));
+    pcb_t* current = get_current();
+    u64 start_node_num = (pathname[0] == '/') ? ROOT_INODE_NUM : current->cwd_inode;
 
-    if(pathname[0] != '/'){
-        // absolute
-        DEBUG("Relative pathname requested: '%s'\n", pathname);
-
-        pcb_t* current = get_current();
-
-        // resolve the cwd of the current proc first, so that the relative name is pre-solved
-        nodeptr = pathname_to_inode(current->cwd, nodeptr);
-
-        if(!nodeptr){
-            ERROR("Could not resolve cwd from root.\n");
-            kfree(nodeptr);
-            return ERR_PTR(-ENOENT);
-        }
+    // get the inode from the path
+    path_properties p;
+    u64 inode_num = resolve_path(pathname, start_node_num, &p);
+    if(IS_ERR(inode_num)){
+        return ERR_PTR(inode_num);
     }
 
-    nodeptr = pathname_to_inode(pathname, nodeptr);
-
-    if(nodeptr){
-        DEBUG("'%s' resolved successfully.\n", pathname);
-        file_t* file = (file_t*) kmalloc(sizeof(file_t));
-
-        if(!file){
-            WARNING("No memory left to allocate file.\n");
-            kfree(nodeptr);
-            return ERR_PTR(-ENOMEM);
-        }
-
-        file->file_ops = (fileops_t*) kmalloc(sizeof(fileops_t));
-        if(!file->file_ops){
-            WARNING("No memory left to allocate file operations.\n");
-            kfree(file);
-            kfree(nodeptr);
-            return ERR_PTR(-ENOMEM);
-        }
-
-        // copy the disk operation pointers into the file
-        memcpy(file->file_ops, &disk_ops, sizeof(fileops_t));
-
-        file->inode = nodeptr;
-        file->private_data = NULL;
-        file->refcount = 1;
-
-        file->pos = 0;
-        file->flags = 0;
-        return file;
+    // allocate inode and read it in
+    ext4_inode* nodeptr = kmalloc(sizeof(ext4_inode));
+    if(!nodeptr){
+        return ERR_PTR(-ENOMEM);
+    }
+    i64 res = read_inode(nodeptr, inode_num);
+    if(IS_ERR(res)){
+        kfree(nodeptr);
+        return ERR_PTR(res);
     }
 
-    WARNING("Could not resolve path '%s'\n", pathname);
-    kfree(nodeptr);
-    return ERR_PTR(-ENOENT);
+    DEBUG("'%s' resolved successfully.\n", pathname);
+    file_t* file = (file_t*) kmalloc(sizeof(file_t));
+
+    if(!file){
+        kfree(nodeptr);
+        return ERR_PTR(-ENOMEM);
+    }
+
+    file->file_ops = &disk_ops;
+
+    file->inode = nodeptr;
+    file->private_data = NULL;
+    file->refcount = 1;
+
+    file->pos = 0;
+    file->flags = 0;
+    return file;
 }
 
 
@@ -258,7 +199,7 @@ u64 read(file_t* file, void* buf, u64 count){
     }
 
     ERROR("Block number exceeds EXT filesystem limits\n");
-    return ;
+    return -EINVAL;
 }
 
 

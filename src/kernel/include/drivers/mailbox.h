@@ -7,6 +7,8 @@
 #include "utils/kprintf.h"
 #include "drivers/mailbox_types.h"
 #include "scalar.h"
+#include "mem/mmap.h"
+#include "mem/cache.h"
 
 #define MAILBOX_BASE   (PBASE + 0xB880)
 #define MAILBOX_READ   ((volatile u32 *)(MAILBOX_BASE + 0x00))

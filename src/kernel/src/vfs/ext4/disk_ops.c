@@ -39,7 +39,7 @@ int disk_write(struct file_s* file, const char* buf, u64 count){
     return 0;
 }
 
-int disk_ioctl(file_t* fd, u64 cmd, u64 arg){
+int disk_ioctl(file_t* fd, u32 cmd, u64 arg){
     return 0;
 }
 

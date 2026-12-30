@@ -5,6 +5,10 @@
 #include "mem/mmu.h"
 #include "mem/virtual_memory.h"
 #include "mem/paging.h"
+#include "scalar.h"
+#include "sync/spinlock.h"
+#include "asm_utils.h"
+#include "linker_symbols.h"
 
 // virtual memory flags
 #define MAP_READ        (1UL << 0)

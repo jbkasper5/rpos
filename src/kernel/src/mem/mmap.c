@@ -1,21 +1,9 @@
 #include "mem/mmap.h"
-#include "scalar.h"
-#include "sync/spinlock.h"
 
 // early boot uses 15 pages
 u64 allocated_pages = 15;
 
-extern char __static_page_region_start[];
-extern char __static_page_region_end[];
 #define STATIC_PAGE_REGION_PAGES 100   /* == __STATIC_PAGES */
-
-
-extern u32 static_page_region_pages();
-extern uintptr_t static_page_region_start();
-extern u64 virt_base();
-
-extern u64 pa_to_va(u64 pa);
-extern u64 pa_to_va(u64 va);
 
 static raw_spinlock_t vm_spinlock;
 
@@ -190,7 +178,7 @@ bool map_pages(u64 virt_block, u64 phys_block, u32 blocks, u64 flags, u64 pt_bas
         idx3 = (va >> 12) & 0x1FF;
 
         if(!l0_table[idx0].td.valid){
-            ptte.td.address = (va_to_pa(buddy_alloc_pt())) >> PAGE_SHIFT;
+            ptte.td.address = (va_to_pa((u64) buddy_alloc_pt())) >> PAGE_SHIFT;
             l0_table[idx0] = ptte;
             HIDDENDEBUG("l0 [0x%x] at idx %d not found, allocating...\n", l0_table, idx0);
             clean_cached_pte(&l0_table[idx0]);
@@ -198,7 +186,7 @@ bool map_pages(u64 virt_block, u64 phys_block, u32 blocks, u64 flags, u64 pt_bas
         
         l1_table = (pte*) (((u64) l0_table[idx0].td.address << PAGE_SHIFT) + virt_base());
         if (!l1_table[idx1].td.valid) {
-            ptte.td.address = (va_to_pa(buddy_alloc_pt())) >> PAGE_SHIFT;
+            ptte.td.address = (va_to_pa((u64) buddy_alloc_pt())) >> PAGE_SHIFT;
             l1_table[idx1] = ptte;
             HIDDENDEBUG("l1 [0x%x] at idx %d not found, allocating...\n", l1_table, idx1);
             clean_cached_pte(&l1_table[idx1]);
@@ -206,7 +194,7 @@ bool map_pages(u64 virt_block, u64 phys_block, u32 blocks, u64 flags, u64 pt_bas
 
         l2_table = (pte*) (((u64) l1_table[idx1].td.address << PAGE_SHIFT) + virt_base());
         if (!l2_table[idx2].td.valid) {
-            ptte.td.address = (va_to_pa(buddy_alloc_pt())) >> PAGE_SHIFT;
+            ptte.td.address = (va_to_pa((u64) buddy_alloc_pt())) >> PAGE_SHIFT;
             l2_table[idx2] = ptte;
             HIDDENDEBUG("l2 [0x%x] at idx %d not found, allocating...\n", l2_table, idx2);
             clean_cached_pte(&l2_table[idx2]);
@@ -284,13 +272,13 @@ bool map_blocks(u64 virt_block, u64 phys_block, u32 blocks, u64 flags, u64 pt_ba
         idx2 = (va >> 21) & 0x1FF;
 
         if(!l0_table[idx0].td.valid){
-            ptte.td.address = (va_to_pa(buddy_alloc_pt())) >> PAGE_SHIFT;
+            ptte.td.address = (va_to_pa((u64) buddy_alloc_pt())) >> PAGE_SHIFT;
             l0_table[idx0] = ptte;
             clean_cached_pte(&l0_table[idx0]);
         }
         l1_table = (pte*) (((u64) l0_table[idx0].td.address << PAGE_SHIFT) + virt_base());
         if (!l1_table[idx1].td.valid) {
-            ptte.td.address = (va_to_pa(buddy_alloc_pt())) >> PAGE_SHIFT;
+            ptte.td.address = (va_to_pa((u64) buddy_alloc_pt())) >> PAGE_SHIFT;
             l1_table[idx1] = ptte;
             clean_cached_pte(&l1_table[idx1]);
         }
@@ -379,13 +367,13 @@ bool update_mapping(u64 virt_start, u64 virt_end, u64 flags, u64 pt_base){
 
         // walk the page tables 
         if(!l0_table[idx0].td.valid) return FALSE;
-        l1_table = pa_to_va(l0_table[idx0].td.address << PAGE_SHIFT);
+        l1_table = (pte*) pa_to_va(l0_table[idx0].td.address << PAGE_SHIFT);
 
         if(!l1_table[idx1].td.valid) return FALSE;
-        l2_table = pa_to_va(l1_table[idx1].td.address << PAGE_SHIFT);
+        l2_table = (pte*) pa_to_va(l1_table[idx1].td.address << PAGE_SHIFT);
 
         if(!l2_table[idx2].td.valid) return FALSE;
-        l3_table = pa_to_va(l2_table[idx2].td.address << PAGE_SHIFT);
+        l3_table = (pte*) pa_to_va(l2_table[idx2].td.address << PAGE_SHIFT);
 
         pte entry = l3_table[idx3];
         if(!entry.md.valid) {
@@ -403,4 +391,6 @@ bool update_mapping(u64 virt_start, u64 virt_end, u64 flags, u64 pt_base){
 
         va += PAGE_SIZE;
     }
+
+    return TRUE;
 }

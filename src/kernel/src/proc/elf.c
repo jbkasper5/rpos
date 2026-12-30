@@ -1,10 +1,4 @@
 #include "proc/elf.h"
-#include "arch/entry.h"
-#include "arch/kernel_types.h"
-#include "utils/utils.h"
-#include "uabi/rpos/errno.h"
-
-extern void switch_user_tlb(u64);
 
 int readelf(file_t* file, elf_image* ret, u64 argv, u64 envp){
     proc_virt_mem_t* vmem = vmem_alloc(TRUE);
@@ -75,7 +69,7 @@ int readelf(file_t* file, elf_image* ret, u64 argv, u64 envp){
         if(program_header->p_flags & PF_W) flags |= MAP_WRITE;
         if(program_header->p_flags & PF_X) flags |= MAP_EXEC;
 
-        u64 phys_block;
+        void* phys_block;
 
         u64 top_align = ALIGN_UP(program_header->p_vaddr + program_header->p_memsz, PAGE_SIZE);
         u64 bot_align = ALIGN_DOWN(program_header->p_vaddr, PAGE_SIZE);
@@ -94,17 +88,17 @@ int readelf(file_t* file, elf_image* ret, u64 argv, u64 envp){
             }
 
             // zero the user page
-            memset((void*) phys_block, 0, PAGE_SIZE);
+            memset(phys_block, 0, PAGE_SIZE);
 
             // map physical block into user memory page by page
-            map((program_header->p_vaddr + (j * PAGE_SIZE)), va_to_pa(phys_block), 0, MAP_USER | MAP_READ | MAP_WRITE, new_proc_l0);
+            map((program_header->p_vaddr + (j * PAGE_SIZE)), va_to_pa((u64) phys_block), 0, MAP_USER | MAP_READ | MAP_WRITE, new_proc_l0);
        }
 
         // TODO: bss clearing eventually
 
         // seek and read the segment of memory into the freshly allocated memory
         seek(file, program_header->p_offset, SEEK_SET);
-        read(file, program_header->p_vaddr, program_header->p_filesz);
+        read(file, (void*) program_header->p_vaddr, program_header->p_filesz);
 
         // find the offset of the memory within the page we need to copy to
         u64 in_page_offset = program_header->p_vaddr % PAGE_SIZE;

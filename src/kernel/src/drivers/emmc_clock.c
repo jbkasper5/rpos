@@ -1,6 +1,4 @@
-#include "drivers/emmc.h"
 #include "drivers/emmc_clock.h"
-#include "scalar.h"
 
 bool wait_reg_mask(reg32_t* reg, u32 mask, bool set, u32 timeout){
     for(int cycles = 0; cycles <= timeout; cycles++){

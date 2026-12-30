@@ -1,5 +1,4 @@
 #include "drivers/gpio.h"
-#include "utils/kprintf.h"
 
 void gpio_pin_set_func(u8 pinNumber, GpioFunc_t func){
     u8 bit_start = (pinNumber * 3) % 30;

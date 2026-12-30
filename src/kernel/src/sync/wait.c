@@ -1,8 +1,4 @@
 #include "sync/wait.h"
-#include "proc/process.h"
-#include "arch/scheduler.h"
-#include "uabi/rpos/errno.h"
-#include "macros.h"
 
 void init_waitqueue_head(wait_queue_head_t* q){
     INIT_LIST_HEAD(&q->head);
@@ -55,7 +51,7 @@ static void reap_pcb(pcb_t* pcb){
     // unlink it from the process list
     list_remove(&pcb->proclist);
 
-    buddy_free(ALIGN_UP(pcb->kernel_stack, (PAGE_SIZE << 1)));
+    buddy_free((void*) ALIGN_UP(pcb->kernel_stack, (PAGE_SIZE << 1)));
 
     // free the PCB
     kfree(pcb);

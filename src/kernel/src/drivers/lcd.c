@@ -1,9 +1,4 @@
-#include "drivers/mailbox.h"
 #include "drivers/lcd.h"
-#include "utils/kprintf.h"
-#include "mem/mem.h"
-#include "macros.h"
-#include "mem/mmap.h"
 
 #define NUM_LINES 24
 #define LINE_WIDTH 100
@@ -81,13 +76,6 @@ void write_pixel(u64 idx, u32 argb){
 
 int panel_ready(){
     return LCD_READY;
-}
-
-static void fill_screen(frame_t* f, u32 argb){
-    // frame width = 800
-    // frame hieght = 480
-    // sizeof(argb) = 4
-    memset(f->fb, argb, f->width * f->height * sizeof(argb));
 }
 
 int init_framebuffer(){

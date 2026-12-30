@@ -1,17 +1,4 @@
 #include "mem/mmu.h"
-#include "mem/mm.h"
-#include "mem/mmap.h"
-#include "mem/virtual_memory.h"
-#include "mem/paging.h"
-#include "drivers/lcd.h"
-#include "drivers/gpio.h"
-#include "drivers/peripherals/base.h"
-#include "drivers/peripherals/gic.h"
-
-#include "utils/kprintf.h"
-#include "asm_utils.h"
-
-#include "mem/paging_types.h"
 
 u64* L0_TABLE;
 

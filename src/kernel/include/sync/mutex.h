@@ -6,6 +6,9 @@
 #include "sync/atomic.h"
 #include "sync/wait.h"
 #include "sync/mutex_types.h"
+#include "sync/spinlock.h"
+#include "mem/kmalloc.h"
+#include "arch/scheduler.h"
 
 /*
 #define __MUTEX_INITIALIZER(lockname) \

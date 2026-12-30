@@ -4,7 +4,10 @@
 #include "sync/spinlock.h"
 #include "utils/datastructures.h"
 #include "proc/process.h"
+#include "arch/scheduler.h"
 #include "sync/wait_types.h"
+#include "uabi/rpos/errno.h"
+#include "macros.h"
 
 int default_wake_fn(wait_queue_entry_t* entry);
 

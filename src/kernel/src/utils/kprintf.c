@@ -1,7 +1,4 @@
 #include "utils/kprintf.h"
-#include "drivers/lcd.h"
-#include "macros.h"
-#include "drivers/cli.h"
 
 bool kernel_log_ready = 0;
 

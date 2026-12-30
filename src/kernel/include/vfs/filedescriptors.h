@@ -5,6 +5,12 @@
 #include "vfs/filesystem.h"
 #include "uabi/rpos/fds.h"
 #include "vfs/pipe.h"
+#include "mem/kmalloc.h"
+#include "drivers/gpio.h"
+#include "drivers/peripherals/bsc.h"
+#include "uabi/rpos/ioctls.h"
+#include "uabi/rpos/errno.h"
+#include "uabi/rpos/fb.h"
 
 int pipe_write(struct file_s* file, const char* buf, u64 count);
 int pipe_read(struct file_s* file, char* buf, u64 count);
@@ -12,21 +18,21 @@ int pipe_open(struct file_s* file);
 int pipe_close(struct file_s* file);
 
 int i2c_open(file_t* fd);
-int i2c_read(file_t* fd, const char* buf, u64 count);
-int i2c_write(file_t* fd, char* buf, u64 count);
-int i2c_ioctl(file_t* fd, u64 cmd, u64 arg);
+int i2c_read(file_t* fd, char* buf, u64 count);
+int i2c_write(file_t* fd, const char* buf, u64 count);
+int i2c_ioctl(file_t* fd, u32 cmd, u64 arg);
 
 int keyboard_open(struct file_s* file);
 int keyboard_close(struct file_s* file);
 
 int uart_write(struct file_s* file, const char* buf, u64 count);
 int uart_read(struct file_s* file, char* buf, u64 count);
-int uart_ioctl(file_t* fd, u64 cmd, u64 arg);
+int uart_ioctl(file_t* fd, u32 cmd, u64 arg);
 
 int disk_open(struct file_s* file);
 int disk_write(struct file_s* file, const char* buf, u64 count);
 int disk_read(struct file_s* file, char* buf, u64 count);
-int disk_ioctl(file_t* fd, u64 cmd, u64 arg);
+int disk_ioctl(file_t* fd, u32 cmd, u64 arg);
 int disk_close(struct file_s* file);
 
 

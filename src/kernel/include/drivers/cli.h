@@ -4,11 +4,10 @@
 #include "macros.h"
 #include "drivers/lcd.h"
 #include "drivers/cli_types.h"
+#include "mem/mem.h"
 
 #define NUM_LINES 24
 #define LINE_WIDTH 100
-
-extern frame_t frame;
 
 void set_text_background_color();
 void set_text_color();

@@ -29,7 +29,7 @@ typedef struct {
     u8 data[512];
 } sector;
 
-typedef enum IMODE{
+typedef enum {
     S_IXOTH     = (1ULL << 0),
     S_IWOTH     = (1ULL << 1),
     S_IROTH     = (1ULL << 2),
@@ -52,7 +52,7 @@ typedef enum IMODE{
     S_IFLNK     = 0xA000, // Symlink
     S_IFSOCK    = 0xC000, // Socket
     S_IFMT      = 0xF000,
-};
+} IMODE;
 
 typedef struct {
     char filename[8];

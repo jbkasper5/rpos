@@ -1,13 +1,4 @@
 #include "mem/memprofiler.h"
-#include "mem/paging.h"
-#include "mem/paging_types.h"
-#include "proc/process_types.h"
-#include "mem/mmu_types.h"
-#include "asm_utils.h"
-#include "mem/virtual_memory.h"
-
-extern list_head_t proclist;
-
 
 static void walk_virtual_memory(pte* parent_table, u8 level){
     // pte* child_table = NULL;
@@ -39,8 +30,8 @@ static void profile_pcb(pcb_t* pcb){
 }
 
 static void get_percent_free(memprofiler_result* res){
-    page_frame_t* curr = page_frame_array_start();
-    page_frame_t* end = page_frame_array_end();
+    page_frame_t* curr = (page_frame_t*) page_frame_array_start();
+    page_frame_t* end = (page_frame_t*) page_frame_array_end();
 
     u64 blocks_free = 0;
     u64 total_blocks = 0;

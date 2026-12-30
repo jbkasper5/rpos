@@ -1,10 +1,4 @@
-#include "macros.h"
-#include "utils/kprintf.h"
-#include "drivers/gpio.h"
 #include "drivers/emmc.h"
-#include "drivers/emmc_clock.h"
-#include "drivers/mailbox.h"
-#include "utils/timer.h"
 
 static emmc_device_t device = {0};
 static const emmc_cmd_t INVALID_CMD = RES_CMD;

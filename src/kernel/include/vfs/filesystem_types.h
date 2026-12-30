@@ -29,7 +29,7 @@ typedef struct fileops_s{
     int (*open)(struct file_s* file);
     int (*read)(struct file_s* file, char* buf, u64 count);
     int (*write)(struct file_s* file, const char* buf, u64 count);
-    int (*ioctl)(struct file_s* file, unsigned int cmd, unsigned long arg);
+    int (*ioctl)(struct file_s* file, u32 cmd, u64 arg);
     int (*close)(struct file_s* file);
 } fileops_t;
 

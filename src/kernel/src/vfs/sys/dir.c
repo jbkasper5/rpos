@@ -1,6 +1,7 @@
 #include "arch/syscalls.h"
 #include "arch/scheduler.h"
 #include "vfs/paths.h"
+#include "drivers/emmc.h"
 
 u64 sys_chdir(u64 filename, u64, u64, u64, u64, u64){
     pcb_t* current = get_current();
@@ -86,7 +87,7 @@ u64 sys_getdents64(u64 fd, u64 dirent, u64 count, u64, u64, u64){
             curr_block = dirblock;
         }
 
-        entry = (char*)f->private_data + (f->pos % block_size);
+        entry = (ext4_dir_entry*) UNSCALED_POINTER_ADD(f->private_data, (f->pos % block_size));
 
         // skip unused entries
         if (entry->inode == 0) {
@@ -121,7 +122,7 @@ u64 sys_getcwd(u64 buffer, u64 size, u64, u64, u64, u64){
 
     u64 to_write =  MIN(MAX_PATH, size);
 
-    memcpy(buffer, current->cwd, to_write);
+    memcpy((void*) buffer, current->cwd, to_write);
 
     return to_write;
 }

@@ -4,7 +4,7 @@
 #include "macros.h"
 
 typedef struct raw_spinlock_s {
-	volatile u32   lock;
+	atomic_long_t	lock;
 } raw_spinlock_t;
 
 #endif

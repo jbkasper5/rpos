@@ -8,7 +8,12 @@
 #include "proc/process.h"
 #include "mem/paging.h"
 #include "mem/mmap.h"
+#include "arch/scheduler.h"
 #include "proc/elf_types.h"
+#include "arch/entry.h"
+#include "arch/kernel_types.h"
+#include "utils/utils.h"
+#include "uabi/rpos/errno.h"
 
 // 0x7f 'E' 'L' 'F', backwards for endianness
 #define ELF_MAGIC   0x464c457f

@@ -5,6 +5,8 @@
 #include "mem/paging.h"
 #include "mem/virtual_memory.h"
 #include "mem/kmalloc_types.h"
+#include "mem/mmap.h"
+#include "sync/spinlock.h"
 
 // 32, 64, 128, 256, 512, 1024, 2048 slabs
 #define CACHES      7

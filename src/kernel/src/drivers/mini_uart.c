@@ -1,10 +1,4 @@
 #include "drivers/mini_uart.h"
-#include "drivers/gpio.h"
-#include "utils/kprintf.h"
-#include "drivers/cli.h"
-#include "drivers/lcd.h"
-
-#include "utils/utils.h"
 
 #define TXD 14
 #define RXD 15

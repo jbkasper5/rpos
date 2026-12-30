@@ -1,11 +1,10 @@
 #include "arch/syscalls.h"
+#include "arch/scheduler.h"
 #include "proc/elf.h"
 #include "arch/kernel_types.h"
 
-extern void switch_user_tlb(u64);
-
 u64 sys_execve(u64 path, u64 argv, u64 envp, u64, u64, u64){
-    file_t* f = open(path, NULL);
+    file_t* f = open((char*) path, NULL);
 
     if(!IS_ERR(f)){
         // begin ELF parsing

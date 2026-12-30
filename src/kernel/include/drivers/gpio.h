@@ -5,6 +5,7 @@
 #include "utils/utils.h"
 #include "drivers/peripherals/aux.h"
 #include "drivers/gpio_types.h"
+#include "utils/kprintf.h"
 
 void gpio_pin_set_func(u8 pinNumber, GpioFunc_t func);
 void gpio_pin_enable(u8 pinNumber);

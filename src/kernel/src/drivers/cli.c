@@ -1,5 +1,4 @@
 #include "drivers/cli.h"
-#include "mem/mem.h"
 
 #define EMPTY_GLYPH ' '
 #define COLOR_WHITE 0xFFFFFFFF

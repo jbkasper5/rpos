@@ -4,6 +4,8 @@
 #include <stdarg.h>
 #include "drivers/mini_uart.h"
 #include "macros.h"
+#include "drivers/lcd.h"
+#include "drivers/cli.h"
 
 void kprintf(char* format_str, ...);
 void kprint_ts(char* format_str, ...);

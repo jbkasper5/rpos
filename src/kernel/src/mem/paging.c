@@ -1,10 +1,4 @@
 #include "mem/paging.h"
-#include "mem/virtual_memory.h"
-#include "mem/mem.h"
-#include "mem/mmap.h"
-#include "asm_utils.h"
-#include "scalar.h"
-#include "sync/spinlock.h"
 
 // 20 is for a 4GiB system, right now we operate on 1GiB
 // #define MAX_ORDER 20
@@ -64,7 +58,7 @@ uintptr_t _split_down(u8 req_order, u8 curr_order){
 }
 
 
-uintptr_t _alloc_and_return(list_head_t* head, u32 req_order){
+void* _alloc_and_return(list_head_t* head, u32 req_order){
     // get the correctly sized frame from the buddy list
     page_frame_t* block = list_entry(buddy_lists[req_order].next, page_frame_t, list);
 
@@ -92,7 +86,7 @@ uintptr_t _alloc_and_return(list_head_t* head, u32 req_order){
     }
 
     // return the pointer to the start of the allocated page
-    return pa_to_va(pfn << 12);
+    return (void*) pa_to_va(pfn << 12);
 }
 
 
@@ -182,7 +176,7 @@ void buddy_free(void* page){
  * @param bytes     Number of bytes to allocate 
  * @return          Address of the header page   
  */
-u64 buddy_alloc(u64 bytes){
+void* buddy_alloc(u64 bytes){
     // round bytes up to the nearest page granule
     u32 n_pages = (bytes + 4095) >> 12;  // For 4 KiB pages
 
@@ -195,7 +189,7 @@ u64 buddy_alloc(u64 bytes){
     // start of critical segment, read of metadata
     spinlock_acquire(&buddy_lock);
 
-    u64 ret = NULL;
+    void* ret = NULL;
 
     if(!list_empty(&buddy_lists[requested_order])){
         ret = _alloc_and_return(&buddy_lists[requested_order], requested_order);
@@ -228,8 +222,8 @@ u64 buddy_alloc(u64 bytes){
  * @brief Allocates, maps, zeroes a single page for a page table   
  * @return          Address of the page      
  */
-u64 buddy_alloc_pt(){
-    u64 new_page = buddy_alloc(PAGE_SIZE);
+void* buddy_alloc_pt(){
+    void* new_page = buddy_alloc(PAGE_SIZE);
     if(!new_page) return NULL;
 
     // map new page table into kernel memory
@@ -237,11 +231,11 @@ u64 buddy_alloc_pt(){
     // map(new_page, va_to_pa(new_page), 0, MAP_KERNEL | MAP_READ | MAP_WRITE, (u64) L0_TABLE);
 
     // zero out the page
-    memset((void*) new_page, 0, PAGE_SIZE);
+    memset(new_page, 0, PAGE_SIZE);
 
     // wipe from cache
-    clean_page_to_poc((void*) new_page);
-    return (u64) new_page;
+    clean_page_to_poc(new_page);
+    return new_page;
 }
 
 

@@ -1,9 +1,4 @@
 #include "vfs/ext4/disk.h"
-#include "utils/kprintf.h"
-#include "mem/mem.h"
-#include "mem/kmalloc.h"
-
-#include "uabi/rpos/errno.h"
 
 fs rootfs;
 
@@ -35,9 +30,9 @@ void print_fat32_directory(sector* s){
             dir++;
             continue;
         }
-        for(int i = 0; i < 8; i++) kprintf("%c", dir->filename[i]);
+        for(int j = 0; j < 8; i++) kprintf("%c", dir->filename[j]);
         kprintf(" | ");
-        for(int i = 0; i < 3; i++) kprintf("%c", dir->extension[i]);
+        for(int j = 0; i < 3; j++) kprintf("%c", dir->extension[j]);
         kprintf(" | ");
         if(dir->attributes & 0x08){
             kprintf("VOLUME LABEL\n");
@@ -62,7 +57,7 @@ static ext4_group_desc_t* group_descriptor_table;
 void print_dir(ext4_dir_entry* dir){
     u32 offset = 0;
     while (offset < 4096) {
-        ext4_dir_entry *entry = (char*)dir + offset;
+        ext4_dir_entry* entry = (ext4_dir_entry*) UNSCALED_POINTER_ADD(dir, offset);
 
         // skip unused entries
         if (entry->inode == 0) {
@@ -146,11 +141,12 @@ i64 read_inode(void* buf, u32 inode_num){
     size_t offset;
     size_t inode_sector = inode_to_sector(inode_num, &offset);
 
-    i64 err = emmc_seek_sector(inode_sector);
+    i32 err; // = emmc_seek_sector(inode_sector);
+    emmc_seek_sector(inode_sector);
 
-    if(IS_ERR(err)) return err;
+    // if(IS_ERR(err)) return err;
 
-    err = emmc_read(rootfs.block_buf, sizeof(ext4_block));
+    err = emmc_read((u8*) rootfs.block_buf, sizeof(ext4_block));
 
     if(IS_ERR(err)) return err;
 
@@ -164,7 +160,7 @@ i64 read_inode(void* buf, u32 inode_num){
 u64 inode_from_directory(ext4_dir_entry* dir, const char* name){
     u32 offset = 0;
     while (offset < 4096) {
-        ext4_dir_entry *entry = (char*)dir + offset;
+        ext4_dir_entry* entry = (ext4_dir_entry*) UNSCALED_POINTER_ADD(dir, offset);
 
         if(!entry->rec_len) return NULL;
 
@@ -237,7 +233,7 @@ void filesystem_init(){
     emmc_seek_sector(ROOT_SUPERBLOCK_SECTOR);
 
     // read root superblock into memory, 1KiB 
-    int result = emmc_read(rootfs.superblock, sizeof(sector) * 2);
+    int result = emmc_read((u8*) rootfs.superblock, sizeof(sector) * 2);
 
     ext_superblock* sb = (ext_superblock*) rootfs.superblock;
     block_size = 1024 << sb->s_log_block_size;

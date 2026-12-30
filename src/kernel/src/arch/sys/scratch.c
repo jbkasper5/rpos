@@ -52,4 +52,6 @@ u64 sys_scratch(u64, u64, u64, u64, u64, u64){
     resolve_path(current->cwd, current->cwd_inode, &p);
 
     DEBUG("Test complete.\n");
+
+    return 0;
 }

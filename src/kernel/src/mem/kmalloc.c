@@ -1,6 +1,4 @@
 #include "mem/kmalloc.h"
-#include "mem/mmap.h"
-#include "sync/spinlock.h"
 
 cache kcaches[CACHES];
 
@@ -12,19 +10,16 @@ static raw_spinlock_t kmalloc_lock;
 
 static void* _slab_alloc(u32 order){
     // get new physical page from buddy allocator
-    u64 phys_page = buddy_alloc(PAGE_SIZE * (order + 1));
+    void* phys_page = buddy_alloc(PAGE_SIZE * (order + 1));
 
     // the ownership changed hands to the slab
-    set_page_owner((void*) phys_page, PAGE_SLAB);
+    set_page_owner(phys_page, PAGE_SLAB);
 
     // if no more pages are available in RAM, PANIC
     if(!phys_page) panic();
 
-    // map the page into memory
-    // map(phys_page, va_to_pa(phys_page), order, MAP_KERNEL | MAP_READ | MAP_WRITE, (u64) L0_TABLE);
-
     // for now, convert this to virtual later
-    return (void*) phys_page;
+    return phys_page;
 }
 
 void kheap_init(){
@@ -69,14 +64,7 @@ void* kmalloc(size_t bytes){
 
     // if aligned_bytes >= 4096, then log2 >= 12
     if(log2 > MAX_SLAB_ORDER){
-
-        // buddy has it's own spinlock
-        u64 pages = buddy_alloc(aligned_bytes);
-
-        // need to map the page(s) into memory first
-        // map(pages, va_to_pa(pages), log2 - PAGE_SHIFT, MAP_KERNEL, (u64) L0_TABLE);
-
-        return (void*) pages;
+        return buddy_alloc(aligned_bytes);;
     }
 
     // accessing the kcache list is a critical section, so must guarantee thread safety for it

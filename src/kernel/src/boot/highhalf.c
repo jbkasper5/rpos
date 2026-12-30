@@ -1,19 +1,7 @@
 #include "macros.h"
 #include "mem/mmap.h"
 #include "linker_symbols.h"
-
-extern u64 static_page_region_pages();
-extern u64 static_page_region_start();
-extern u64 static_page_region_end();
-extern u64 static_page_region_start_phys();
-
-extern u64 virt_base_lo();
-extern u64 kernel_high_start();
-extern u64 kernel_high_end();
-extern u64 kernel_start();
-extern u64 get_bss_end();
-
-extern void enable_mmu();
+#include "asm_utils.h"
 
 static BOOT_BSS pte k_code_table_mapping = {0};
 static BOOT_BSS pte k_code_mem_mapping = {0};

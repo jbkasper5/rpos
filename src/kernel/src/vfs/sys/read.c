@@ -12,7 +12,7 @@ u64 sys_readv(u64 fd, u64 vec, u64 vlen, u64, u64, u64){
         // read the iovector
         if(!iovector[i].iov_len) continue;
 
-        u64 n_read = sys_read(fd, iovector[i].iov_base, iovector[i].iov_len, 0, 0, 0);
+        u64 n_read = sys_read(fd, (u64) iovector[i].iov_base, (u64) iovector[i].iov_len, 0, 0, 0);
 
         if(IS_ERR(n_read)){
             WARNING("Encountered error during readv: error %d on fd %d.\n", n_read, fd);
@@ -36,6 +36,8 @@ u64 sys_read(u64 fd, u64 buf, u64 count, u64, u64, u64){
 
     // read data from the file descriptor
     if(current->fds[fd] && current->fds[fd]->file_ops->read){
-        return current->fds[fd]->file_ops->read(current->fds[fd], buf, count);
+        return (u64) current->fds[fd]->file_ops->read(current->fds[fd], (char*) buf, count);
     }
+
+    return -EINVAL;
 }

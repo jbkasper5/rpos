@@ -3,6 +3,11 @@
 #include "scalar.h"
 #include "utils/kprintf.h"
 #include "proc/process_types.h"
+#include "mem/paging.h"
+#include "mem/paging_types.h"
+#include "mem/mmu_types.h"
+#include "asm_utils.h"
+#include "mem/virtual_memory.h"
 
 
 typedef struct {

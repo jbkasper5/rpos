@@ -1,5 +1,4 @@
 #include "mem/mem.h"
-#include "macros.h"
 
 void _neon_64_memcpy();
 void _neon_16_memcpy();

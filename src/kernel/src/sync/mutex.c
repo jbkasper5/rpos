@@ -1,7 +1,4 @@
 #include "sync/mutex.h"
-#include "sync/spinlock.h"
-#include "mem/kmalloc.h"
-#include "arch/scheduler.h"
 
 #define ACQUIRE(mutex, current) (atomic_swap(&mutex->owner, current) == 0)
 

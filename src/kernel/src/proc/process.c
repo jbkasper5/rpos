@@ -1,21 +1,12 @@
 #include "proc/process.h"
-#include "mem/mmap.h"
-#include "vfs/filedescriptors.h"
-#include "arch/entry.h"
-#include "arch/kernel_types.h"
-#include "uabi/rpos/errno.h"
-#include "arch/scheduler.h"
-#include "mem/memprofiler.h"
-#include "asm_utils.h"
 
 #define USER_STACK_TOP   0x0000800000000ULL
 #define KSTACK_SIZE      PAGE_SIZE
 
 static u32 pidcounter = 0;
-extern void ret_from_fork();
 
 static void* initialize_proc_kstack(){
-    u64 range = buddy_alloc(KSTACK_SIZE + PAGE_SIZE);
+    u64 range = (u64) buddy_alloc(KSTACK_SIZE + PAGE_SIZE);
     if(!range) return NULL;
 
     u64 kstack = (range + (KSTACK_SIZE + PAGE_SIZE) - 0x10);
@@ -127,7 +118,7 @@ proc_virt_mem_t* vmem_alloc(bool with_ttbr){
     memset(vmem, 0, sizeof(proc_virt_mem_t));
 
     if(with_ttbr){
-        vmem->ttbr = buddy_alloc_pt();
+        vmem->ttbr = (u64) buddy_alloc_pt();
         if(!vmem->ttbr){
             ERROR("No memory left to allocate new ttbr.\n");
             kfree(vmem);
@@ -204,7 +195,7 @@ void pcb_free(pcb_t* pcb){
     }
 
     // recover the head page from a modified kernel stack pointer
-    void* stack_head = head_from_page(ALIGN_DOWN(pcb->kernel_stack, PAGE_SIZE));
+    void* stack_head = head_from_page((void*) ALIGN_DOWN(pcb->kernel_stack, PAGE_SIZE));
     buddy_free(stack_head);
 
     // invalidate the terminated kernel stack pointer
@@ -261,6 +252,8 @@ static int initialize_from_pcb(pcb_t* proc, pcb_t* cloneproc){
 
     // set the parent
     proc->parent = cloneproc;
+
+    return 0;
 }
 
 /// @brief Initialize an empty PCB, setting up standard 3 io file descriptors, allocating ttbr, and setting cwd to root
@@ -376,7 +369,7 @@ u64 ustack_alloc(proc_virt_mem_t* vmem, u64 argv){
     list_add(&stack_vma->list, &vmem->vmas);
 
     // allocate a physical page for the argument list
-    u64 page = buddy_alloc(PAGE_SIZE);
+    u64 page = (u64) buddy_alloc(PAGE_SIZE);
 
     // BUG: maybe should use memzero idk
     memset((void*) page, 0, PAGE_SIZE);
@@ -400,7 +393,7 @@ u64 ustack_alloc(proc_virt_mem_t* vmem, u64 argv){
     // argc = 1 slot, argv = 1 + num_args, envp = 1, at_pagesz = 1, page_size = 1, AT_NULL = 1, 
     u64 nslots = 7 + (argc);
 
-    u64* s = page + PAGE_SIZE;
+    u64* s = (u64*) (page + PAGE_SIZE);
     u64 sp = USER_STACK_TOP;
 
     u64 kernel_to_user_adjustment = (u64)s - sp;
@@ -412,7 +405,7 @@ u64 ustack_alloc(proc_virt_mem_t* vmem, u64 argv){
     u64* argvlink = (u64*) ALIGN_DOWN((u64) UNSCALED_POINTER_SUB(page + PAGE_SIZE, n_bytes_consumed) - (nslots * 8), 16);
 
     // copy all the strings into the stack
-    args = argv;
+    args = (char**) argv;
     u8 args_written = 0;
     if(args){
         while(*args){

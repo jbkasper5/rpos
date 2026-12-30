@@ -4,6 +4,11 @@
 #include "macros.h"
 #include "utils/datastructures.h"
 #include "proc/process.h"
+#include "utils/kprintf.h"
+#include "drivers/peripherals/timer.h"
+#include "drivers/peripherals/irq.h"
+#include "drivers/peripherals/aux.h"
+#include "arch/scheduler.h"
 
 void prime_physical_timer();
 void physical_timer_enable();

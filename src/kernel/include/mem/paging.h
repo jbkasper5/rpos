@@ -6,12 +6,18 @@
 #include "utils/kprintf.h"
 #include "mem/mmu.h"
 #include "mem/paging_types.h"
+#include "mem/virtual_memory.h"
+#include "mem/mem.h"
+#include "mem/mmap.h"
+#include "asm_utils.h"
+#include "scalar.h"
+#include "sync/spinlock.h"
 
 
-u64 buddy_alloc(u64 bytes);
+void* buddy_alloc(u64 bytes);
 void buddy_free(void* page);
 
-u64 buddy_alloc_pt();
+void* buddy_alloc_pt();
 u64 initialize_page_frame_array();
 u8 get_block_order(u64 addr);
 void* head_from_page(void* page_addr);

@@ -4,6 +4,11 @@
 #include "drivers/peripherals/base.h"
 #include "macros.h"
 #include "drivers/emmc_types.h"
+#include "utils/kprintf.h"
+#include "drivers/gpio.h"
+#include "drivers/emmc_clock.h"
+#include "drivers/mailbox.h"
+#include "utils/timer.h"
 
 #define EMMC_DEBUG 0
 

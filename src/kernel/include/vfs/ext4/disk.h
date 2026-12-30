@@ -3,6 +3,11 @@
 
 #include "macros.h"
 #include "vfs/ext4/disk_types.h"
+#include "drivers/emmc.h"
+#include "utils/kprintf.h"
+#include "mem/mem.h"
+#include "mem/kmalloc.h"
+#include "uabi/rpos/errno.h"
 
 #define USER_FILESYSTEM_BASE 0x104000
 

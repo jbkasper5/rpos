@@ -9,5 +9,5 @@ void spinlock_acquire(raw_spinlock_t* l){
 }
 
 void spinlock_release(raw_spinlock_t* l){
-    atomic_store_release((u32*) &l->lock, SPINLOCK_UNLOCKED);
+    atomic_store_release(&l->lock, SPINLOCK_UNLOCKED);
 }

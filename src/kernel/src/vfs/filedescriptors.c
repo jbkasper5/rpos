@@ -1,10 +1,4 @@
 #include "vfs/filedescriptors.h"
-#include "mem/kmalloc.h"
-#include "drivers/gpio.h"
-#include "drivers/peripherals/bsc.h"
-#include "uabi/rpos/ioctls.h"
-#include "uabi/rpos/errno.h"
-#include "uabi/rpos/fb.h"
 
 /*––––––––––––––––––––––––––––– PIPE FUNCTIONS –––––––––––––––––––––––––––––*/
 /// @brief 
@@ -76,8 +70,8 @@ int pipe_open(struct file_s* file){
         return FALSE;
     }
 
-    priv_data->head = priv_data->buf;
-    priv_data->tail = priv_data->buf;
+    priv_data->head = (u64) priv_data->buf;
+    priv_data->tail = (u64) priv_data->buf;
 
     priv_data->ring_size = PAGE_SIZE;
 
@@ -117,7 +111,7 @@ int uart_write(struct file_s* file, const char* buf, u64 count){
 /// @param count 
 /// @return 
 int uart_read(struct file_s* file, char* buf, u64 count){
-    
+    return -EINVAL;
 }
 
 /// @brief 
@@ -128,7 +122,7 @@ int uart_read(struct file_s* file, char* buf, u64 count){
 
 static winsize uart_winsize = {0};
 
-int uart_ioctl(file_t* fd, u64 cmd, u64 arg){
+int uart_ioctl(file_t* fd, u32 cmd, u64 arg){
     DEBUG("FD: %d, CMD: 0x%x, ARG: 0x%x\n", fd, cmd, arg);
 
     switch(cmd){
@@ -162,19 +156,23 @@ int i2c_open(file_t* fd){
     REGS_BSC1->div.bits.cdiv = 1500;
 
     DEBUG("GPIO confiured.\n");
+
+    return 0;
 }
 
-int i2c_read(file_t* fd, const char* buf, u64 count){
+int i2c_read(file_t* fd, char* buf, u64 count){
     if(!buf){
         WARNING("Attempted I2C read on NULL buffer address\n");
-        return 0;
+        return -EINVAL;
     }
     DEBUG("Reading i2c file...\n");
 
     REGS_BSC1->a.bits.addr = (u8)(uintptr_t) fd->private_data;
+
+    return 0;
 }
 
-static u32 transfer_block(char* buf, u64 count){
+static u32 transfer_block(const char* buf, u64 count){
     u64 written = 0;
 
     // start the transfer
@@ -199,7 +197,7 @@ static u32 transfer_block(char* buf, u64 count){
     return REGS_BSC1->s.bits.err;
 }
 
-int i2c_write(file_t* fd, char* buf, u64 count){
+int i2c_write(file_t* fd, const char* buf, u64 count){
     if(!buf){
         WARNING("Attempted I2C write on NULL buffer address\n");
         return 0;
@@ -233,9 +231,11 @@ int i2c_write(file_t* fd, char* buf, u64 count){
         // check for err
         to_transfer = MIN(count - to_transfer, dlen_max);
     }
+
+    return 0;
 }
 
-int i2c_ioctl(file_t* fd, u64 cmd, u64 arg){
+int i2c_ioctl(file_t* fd, u32 cmd, u64 arg){
     DEBUG("IOCTL request for i2c file...\n");
     switch(cmd){
         case I2C_SLAVE:

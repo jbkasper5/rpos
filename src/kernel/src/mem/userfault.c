@@ -6,6 +6,7 @@
 #include "mem/virtual_memory_types.h"
 #include "scalar.h"
 #include "mem/mm.h"
+#include "asm_utils.h"
 
 void handle_el0_fault();
 
@@ -32,7 +33,7 @@ static bool check_vma(u64 faulting_address, u64 exception_status){
             // now check if the permissions match
             if(TRUE){
                 // allocate a page for the fault memory for it
-                u64* phys = va_to_pa(buddy_alloc(PAGE_SIZE));
+                u64 phys = va_to_pa((u64) buddy_alloc(PAGE_SIZE));
 
                 // map the memory to the process, marking it as a user section
                 map(ALIGN_DOWN(faulting_address, PAGE_SIZE), phys, 0, MAP_USER | v->permissions, current->vmem->ttbr);
@@ -58,7 +59,6 @@ pte* check_cow(u64 addr){
     int idx1 = (addr >> 30) & 0x1FF;
     int idx2 = (addr >> 21) & 0x1FF;
     int idx3 = (addr >> 12) & 0x1FF;
-    int page_off = addr & 0xFFF;
 
     pte entry = page_table[idx0];
     if(entry.td.valid){
@@ -119,23 +119,22 @@ void handle_el0_fault(u64 faulting_address, u64 exception_status){
     }
 
     pte* l3_pte = check_cow(faulting_address);
-    void* current_ttbr = current->vmem->ttbr;
 
     // if we lie in the VMA and 
     if(l3_pte){
         // copy the memory to a new table
         void* new_page = buddy_alloc(PAGE_SIZE);
-        void* base_addr = ALIGN_DOWN(faulting_address, PAGE_SIZE);
+        void* base_addr = (void*) ALIGN_DOWN(faulting_address, PAGE_SIZE);
 
         // map the page in the kernel so we can copy it
-        map(new_page, va_to_pa(new_page), 0, MAP_KERNEL | MAP_READ | MAP_WRITE, L0_TABLE);
+        map((u64) new_page, va_to_pa((u64) new_page), 0, MAP_KERNEL | MAP_READ | MAP_WRITE, (u64) L0_TABLE);
 
         // now that the new address is properly mapped, we can copy it
         memcpy(new_page, base_addr, PAGE_SIZE);
 
         // get the pfn of the page we need to update
         u64 pfn = (u64) l3_pte->md.address;
-        page_frame_t* start = pa_to_va(page_frame_array_start());
+        page_frame_t* start = (page_frame_t*) page_frame_array_start();
         page_frame_t* pf = start + pfn;
 
 
@@ -149,7 +148,7 @@ void handle_el0_fault(u64 faulting_address, u64 exception_status){
         }
 
         // decrement the refcounter for the page we split a copy from
-        decrement_ref(pa_to_va(pfn << PAGE_SHIFT));
+        decrement_ref((void*) pa_to_va(pfn << PAGE_SHIFT));
 
         // update the PTE address to point to the new page
         l3_pte->md.address = va_to_pa((u64) new_page) >> 12;

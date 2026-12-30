@@ -112,7 +112,7 @@ u64 sys_ioctl(u64 fd, u64 cmd, u64 arg, u64, u64, u64){
 
 u64 sys_pipe2(u64 fd_rets, u64 flags, u64, u64, u64, u64){
     // allocate a pipe buffer of 64KiB (16 pages)
-    u64* pipe = buddy_alloc(16 << PAGE_SHIFT);
+    u64* pipe = (u64*) buddy_alloc(16 << PAGE_SHIFT);
 
     // create 2 new file descriptors from the process's file descriptor list
     // read
