@@ -1,5 +1,5 @@
 #include "utils/datastructures.h"
-#include "memory/kmalloc.h"
+#include "mem/kmalloc.h"
 
 trie* trie_init(){
     trie* t = (trie*)kmalloc(sizeof(trie));
@@ -20,7 +20,7 @@ static trie_node* alloc_trie_node(char c){
 }
 
 static trie_node* trie_add_down(const char* key_remainder, u64 value){
-    char* cp = key_remainder;
+    const char* cp = key_remainder;
     char c = *cp;
 
     trie_node* startnode = alloc_trie_node(c);
@@ -113,7 +113,7 @@ void trie_remove(trie* t, const char* key){
 
 u64 trie_get(trie* t, const char* key){
     if(!t->keys) return NULL;
-    char* cp = key;
+    const char* cp = key;
     char c = *cp;
 
     trie_node* node = t->head;

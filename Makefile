@@ -18,7 +18,8 @@ OBJCOPY := aarch64-none-elf-objcopy
 
 CFLAGS := -Wall -nostdlib -nodefaultlibs -nostartfiles -fno-builtin -ffreestanding \
            -O0 -mstrict-align -march=armv8-a -Wshadow -mgeneral-regs-only \
-		#    -Werror=implicit-function-declaration
+           -Werror=implicit-function-declaration -Werror=return-type \
+           -Werror=incompatible-pointer-types -Werror=int-conversion
 INCLUDES := -I $(SRC_DIR)/include/
 LINKERFILE := $(SRC_DIR)/linker.ld
 

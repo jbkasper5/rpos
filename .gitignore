@@ -15,3 +15,4 @@ resources/
 *.o
 tests/build/
 .vscode/
+kernel_archived/

@@ -1,8 +1,7 @@
-#include "io/mini_uart.h"
-#include "io/gpio.h"
+#include "drivers/mini_uart.h"
+#include "drivers/gpio.h"
 #include "macros.h"
-
-extern void delay_lo(u64 ms);
+#include "asm_utils.h"
 
 #define TXD 14
 #define RXD 15

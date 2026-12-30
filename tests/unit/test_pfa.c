@@ -8,7 +8,7 @@
  */
 #include "test.h"
 #include "host_env.h"
-#include "memory/paging.h"
+#include "mem/paging.h"
 
 static page_frame_t *PFA;
 static u64           RESV;

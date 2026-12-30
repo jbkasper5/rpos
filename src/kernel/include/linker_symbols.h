@@ -40,7 +40,6 @@ extern char __static_page_region_start[], __static_page_region_end[];
 extern char __static_page_region_start_virt[];
 extern char __static_page_region_start_phys[];
 
-// test section 
-extern char __test_phys_loc[], __test_size[];
+extern char __kernel_src_end[];
 
 #endif

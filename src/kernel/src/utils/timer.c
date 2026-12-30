@@ -1,8 +1,3 @@
-#include "io/kprintf.h"
-#include "peripherals/timer.h"
-#include "peripherals/irq.h"
-#include "peripherals/aux.h"
-#include "system/scheduler.h"
 #include "utils/timer.h"
 
 const u32 interval_1 = CLOCKHZ;

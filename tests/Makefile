@@ -38,7 +38,7 @@ BUILD   := build
 BIN     := $(BUILD)/run_tests
 
 # kernel source files under test (for the -DCONFIG_DEBUG syntax gate below)
-KSRCS   := $(KSRC)/memory/paging.c $(KSRC)/memory/kmalloc.c
+KSRCS   := $(KSRC)/mem/paging.c $(KSRC)/mem/kmalloc.c
 # kernel TUs exercised by the harness (add more as coverage grows)
 KOBJS   := $(BUILD)/paging.o $(BUILD)/kmalloc.o
 # harness TUs
@@ -72,10 +72,10 @@ $(BIN): $(OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^
 
 # --- kernel translation units (unmodified; relaxed conversion diagnostics) ---
-$(BUILD)/paging.o: $(KSRC)/memory/paging.c
+$(BUILD)/paging.o: $(KSRC)/mem/paging.c
 	@mkdir -p $(@D)
 	$(CC) $(KCFLAGS) -c -o $@ $<
-$(BUILD)/kmalloc.o: $(KSRC)/memory/kmalloc.c
+$(BUILD)/kmalloc.o: $(KSRC)/mem/kmalloc.c
 	@mkdir -p $(@D)
 	$(CC) $(KCFLAGS) -c -o $@ $<
 

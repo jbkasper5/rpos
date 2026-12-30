@@ -9,8 +9,8 @@
  */
 #include "test.h"
 #include "host_env.h"
-#include "memory/kmalloc.h"        /* kmalloc, kfree, kheap_init, CACHES */
-#include "memory/paging.h"         /* get_page_owner, PAGE_SLAB/BUDDY/FREE */
+#include "mem/kmalloc.h"        /* kmalloc, kfree, kheap_init, CACHES */
+#include "mem/paging.h"         /* get_page_owner, PAGE_SLAB/BUDDY/FREE */
 
 #define ULL(x) ((unsigned long long)(x))
 

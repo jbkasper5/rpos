@@ -8,10 +8,6 @@ PHDRS {
   text PT_LOAD FLAGS(0x5);  /* R | X */
   rodata PT_LOAD FLAGS(0x4); /* R */
   data PT_LOAD FLAGS(0x6);  /* R | W */
-
-  test_text PT_LOAD FLAGS(0x5);  /* R | X */
-  test_rodata PT_LOAD FLAGS(0x4); /* R */
-  test_data PT_LOAD FLAGS(0x6);  /* R | W */
 }
 
 __STATIC_PAGES = 100;
@@ -19,8 +15,6 @@ __STATIC_PAGES = 100;
 DEVICE_TREE_BASE = 0x10000;
 PHYS_BASE = 0x80000;
 VIRT_BASE = 0xFFFF800000000000;
-
-TEST_BASE = 0x8000000;
 
 SECTIONS {
   . = DEVICE_TREE_BASE;
@@ -81,7 +75,7 @@ SECTIONS {
   /* ---- R-X : kernel code ---- */
   .text : AT(ADDR(.text) - VIRT_BASE) {
     __text_start = .;
-    *(EXCLUDE_FILE (**/usrtmp/user.o **/usrtmp/user_s.o **/usrtmp/printf.o) .text*)
+    *(.text*)
     . = ALIGN(0x1000);
     __text_end = .;
   } : text
@@ -91,7 +85,7 @@ SECTIONS {
   /* ---- R-- : kernel read-only data (incl. embedded font) ---- */
   .rodata : AT(ADDR(.rodata) - VIRT_BASE) {
     __rodata_start = .;
-    *(EXCLUDE_FILE (**/usrtmp/user.o **/usrtmp/user_s.o **/usrtmp/printf.o) .rodata*)
+    *(.rodata*)
   } : rodata
 
   . = ALIGN(0x10);
@@ -108,7 +102,7 @@ SECTIONS {
   /* ---- R-W : kernel data + bss (the loadable/zeroed RW group) ---- */
   .data : AT(ADDR(.data) - VIRT_BASE) {
     __data_start = .;
-    *(EXCLUDE_FILE (**/usrtmp/user.o **/usrtmp/user_s.o **/usrtmp/printf.o) .data*)
+    *(.data*)
   } : data
 
   . = ALIGN(0x8);
@@ -159,32 +153,5 @@ SECTIONS {
     __static_page_region_end = .;
   } : data
 
-
-  __test_phys_loc = __static_page_region_end - VIRT_BASE;
-  __test_phys_loc = ALIGN(__test_phys_loc, 0x1000);
-
-  /* 2. Map Test Text - Force VMA to 0x8000000 */
-  .text.test TEST_BASE : AT(__test_phys_loc) {
-    __test_text_start = .;
-    **/usrtmp/printf.o(.text*)
-    **/usrtmp/user.o(.text*)
-    **/usrtmp/user_s.o(.text*)
-    . = ALIGN(0x1000);
-    __test_text_end = .;
-  } : test_text
-
-  /* 3. Map Test Data - Force VMA to stay in the Low-Half (0x800xxxx) */
-  /* This 'ADDR(...) + SIZEOF(...)' is the magic that fixes the truncation */
-  .test.data ADDR(.text.test) + SIZEOF(.text.test) : AT(LOADADDR(.text.test) + SIZEOF(.text.test)) {
-    **/usrtmp/printf.o(.rodata*)
-    **/usrtmp/printf.o(.data*)
-    **/usrtmp/user.o(.rodata*)
-    **/usrtmp/user.o(.data*)
-    **/usrtmp/user_s.o(.rodata*)
-    **/usrtmp/user_s.o(.data*)
-    . = ALIGN(0x1000);
-    __test_data_end = .;
-  } : test_data
-
-  __test_size = LOADADDR(.test.data) + SIZEOF(.test.data) - __test_phys_loc;
+  __kernel_src_end = .;
 }

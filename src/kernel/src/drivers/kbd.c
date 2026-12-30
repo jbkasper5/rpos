@@ -1,8 +1,4 @@
 #include "drivers/kbd.h"
-#include "filedescriptors/pipe.h"
-#include "memory/kmalloc.h"
-#include "filesystem/filesystem.h"
-#include "system/process.h"
 
 extern u8 kbd_flag;
 u8* flag = &kbd_flag;
@@ -11,8 +7,6 @@ static pipe_data_t kbd_pipe = {
     .buf = NULL,
     .head = NULL,
     .tail = NULL,
-    .rd_wait = NULL,
-    .wr_wait = NULL,
     .readers = 0,
     .writers = 0,
     .ring_size = 0
