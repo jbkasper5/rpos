@@ -128,6 +128,7 @@ proc_virt_mem_t* vmem_alloc(bool with_ttbr){
 
     // initialize the VMA list
     INIT_LIST_HEAD(&vmem->vmas);
+    spinlock_init(&vmem->lock);
 
     return vmem;
 }

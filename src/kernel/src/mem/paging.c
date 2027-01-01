@@ -145,13 +145,19 @@ void buddy_free(void* page){
     u64 pfn = va_to_pa((u64) page) >> 12;
     page_frame_t* frame = frame_metadata + pfn;
 
+    spinlock_acquire(&buddy_lock);
+
     if(!(frame->flags.bits.flags & PAGE_BUDDY_HEAD)){
         WARNING("Attempting to free a non-head page.\n");
+        spinlock_release(&buddy_lock);
         return;
     }
 
     // already free, don't do anything else
-    if(frame->flags.bits.state == PAGE_FREE) return;
+    if(frame->flags.bits.state == PAGE_FREE){
+        spinlock_release(&buddy_lock);
+        return;
+    }
 
     // step 1: mark the frame as free
     frame->flags.bits.state = PAGE_FREE;
@@ -169,6 +175,8 @@ void buddy_free(void* page){
 
     // perform any coalescing if necessary
     if(block_order < MAX_ORDER) coalesce_up(frame);
+
+    spinlock_release(&buddy_lock);
 }
 
 /**

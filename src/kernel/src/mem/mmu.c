@@ -57,7 +57,8 @@ void finish_virtual_mapping(){
 
     // u64 low_table = READ_SYSREG(ttbr0_el1);
     // TODO: free the low table
-    
+
+    spinlock_init(&kernel_vmem.lock);
     kernel_vmem.ttbr = pa_to_va(READ_SYSREG(ttbr1_el1));
 
     // map the peripherals

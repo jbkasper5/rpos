@@ -3,6 +3,7 @@
 
 #include "macros.h"
 #include "utils/datastructures.h"
+#include "sync/spinlock_types.h"
 
 typedef enum {
     VMA_READ       = (1UL << 0),
@@ -32,6 +33,7 @@ typedef struct{
     u64 brk;
     list_head_t vmas;
     vma* heap_vma;
+    raw_spinlock_t lock;
 } proc_virt_mem_t;
 
 #endif

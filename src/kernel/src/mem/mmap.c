@@ -325,7 +325,11 @@ bool map(u64 virt_block, u64 phys_block, u8 block_order, u64 flags, proc_virt_me
         iters = 1 << (block_order);
     }
 
-    return mapping_func(virt_block, phys_block, iters, flags, vmem);
+    spinlock_acquire(&vmem->lock);
+    bool ret = mapping_func(virt_block, phys_block, iters, flags, vmem);
+    spinlock_release(&vmem->lock);
+    
+    return ret;
 }
 
 
@@ -354,6 +358,8 @@ bool update_mapping(u64 virt_start, u64 virt_end, u64 flags, proc_virt_mem_t* vm
 
     u64 pages = (virt_end - virt_start) / PAGE_SIZE;
 
+    spinlock_acquire(&vmem->lock);
+
     for(int i = 0; i < pages; i++){
 
         // pull indices from the page tables
@@ -376,6 +382,7 @@ bool update_mapping(u64 virt_start, u64 virt_end, u64 flags, proc_virt_mem_t* vm
         pte entry = l3_table[idx3];
         if(!entry.md.valid) {
             ERROR("Trying to update permissions for unmapped memory at va 0x%x\n", va);
+            spinlock_release(&vmem->lock);
             return FALSE;
         }
         
@@ -390,5 +397,6 @@ bool update_mapping(u64 virt_start, u64 virt_end, u64 flags, proc_virt_mem_t* vm
         va += PAGE_SIZE;
     }
 
+    spinlock_release(&vmem->lock);
     return TRUE;
 }
