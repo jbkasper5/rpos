@@ -16,8 +16,9 @@
 #include "utils/kprintf.h"
 #include "asm_utils.h"
 #include "mem/paging_types.h"
+#include "mem/virtual_memory_types.h"
 
-extern u64* L0_TABLE;
+extern proc_virt_mem_t kernel_vmem;
 
 #define NO_EXECUTE      1
 #define ALLOW_EXECUTE   008
@@ -29,7 +30,7 @@ extern u64* L0_TABLE;
 // 2 ^ 20 = (1 << 20) pages = (1 << 20) bytes given 1B metadata per page
 
 void mmu_init();
-u64* finish_virtual_mapping();
+void finish_virtual_mapping();
 u64* initialize_page_tables();
 u64* create_kernel_identity_mapping();
 

@@ -36,7 +36,7 @@ static bool check_vma(u64 faulting_address, u64 exception_status){
                 u64 phys = va_to_pa((u64) buddy_alloc(PAGE_SIZE));
 
                 // map the memory to the process, marking it as a user section
-                map(ALIGN_DOWN(faulting_address, PAGE_SIZE), phys, 0, MAP_USER | v->permissions, current->vmem->ttbr);
+                map(ALIGN_DOWN(faulting_address, PAGE_SIZE), phys, 0, MAP_USER | v->permissions, current->vmem);
 
                 // zero out the user memory before returning
                 memzero(pa_to_va(phys), PAGE_SIZE);
@@ -125,9 +125,6 @@ void handle_el0_fault(u64 faulting_address, u64 exception_status){
         // copy the memory to a new table
         void* new_page = buddy_alloc(PAGE_SIZE);
         void* base_addr = (void*) ALIGN_DOWN(faulting_address, PAGE_SIZE);
-
-        // map the page in the kernel so we can copy it
-        map((u64) new_page, va_to_pa((u64) new_page), 0, MAP_KERNEL | MAP_READ | MAP_WRITE, (u64) L0_TABLE);
 
         // now that the new address is properly mapped, we can copy it
         memcpy(new_page, base_addr, PAGE_SIZE);

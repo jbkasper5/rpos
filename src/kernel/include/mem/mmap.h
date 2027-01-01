@@ -4,6 +4,7 @@
 #include "macros.h"
 #include "mem/mmu.h"
 #include "mem/virtual_memory.h"
+#include "mem/virtual_memory_types.h"
 #include "mem/paging.h"
 #include "scalar.h"
 #include "sync/spinlock.h"
@@ -23,10 +24,10 @@
 
 // maps a virtual block to a physical block
 // physical blocks are expected to be returned from the buddy allocator
-bool map(u64 virt_block, u64 phys_block, u8 block_order, u64 flags, u64 pt_base);
-bool map_pages(u64 virt_block, u64 phys_block, u32 blocks, u64 flags, u64 pt_base);
-bool map_blocks(u64 virt_block, u64 phys_block, u32 blocks, u64 flags, u64 pt_base);
-bool update_mapping(u64 virt_start, u64 virt_end, u64 flags, u64 pt_base);
+bool map(u64 virt_block, u64 phys_block, u8 block_order, u64 flags, proc_virt_mem_t* vmem);
+bool map_pages(u64 virt_block, u64 phys_block, u32 blocks, u64 flags, proc_virt_mem_t* vmem);
+bool map_blocks(u64 virt_block, u64 phys_block, u32 blocks, u64 flags, proc_virt_mem_t* vmem);
+bool update_mapping(u64 virt_start, u64 virt_end, u64 flags, proc_virt_mem_t* vmem);
 uintptr_t alloc_page_table();
 
 #endif

@@ -193,7 +193,7 @@ static bool reset_command() {
 
 static bool check_ocr(){
     bool passed = FALSE;
-    for(int i = 0; i < 5; i++){
+    for(int i = 0; i < 1; i++){
         if(!emmc_app_command(CTOcrCheck, 0, 2000)){
             WARNING("EMMC_WARNING: APP CMD OCR CHECK TRY %d FAILED.\n", i + 1);
             passed = FALSE;

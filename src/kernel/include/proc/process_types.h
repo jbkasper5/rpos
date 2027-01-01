@@ -54,6 +54,7 @@ typedef struct pcb_s {
     enum EXIT_STATUS exit_status;
 
     pid_t pid;
+    thread_ptr_t tp;
 
     list_head_t proclist;
     list_head_t runqueue;
@@ -61,7 +62,6 @@ typedef struct pcb_s {
     struct pcb_s* parent;
     list_head_t children;
     list_head_t siblings;
-
     wait_queue_head_t child_wait;
 
     char* cwd;

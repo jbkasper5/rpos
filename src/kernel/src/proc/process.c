@@ -213,6 +213,9 @@ static int initialize_from_pcb(pcb_t* proc, pcb_t* cloneproc){
         return -ENOMEM;
     }
 
+    // copy the threadpointer into the new process on fork
+    proc->tp = READ_SYSREG(tpidr_el0);
+
     memcpy(proc->cwd, cloneproc->cwd, MAX_PATH);
     proc->cwd_inode = cloneproc->cwd_inode;
 
@@ -294,6 +297,8 @@ static int initialize_fresh(pcb_t* proc){
 
     proc->cwd_inode = 2;
 
+    proc->tp = 0;
+
     return TRUE;
 }
 
@@ -332,24 +337,18 @@ void reap(pcb_t* pcb){
     reap_fds(pcb);
 
     // TODO: re-parent all the children to this process' parent
-    memprofiler_result res1, res2;
+    memprofiler_result res1;
     memprofiler_cfg cfg = { .pcb = pcb };
 
     // before + after check of the memory
     profile(&cfg, &res1);
 
-    pcb_t* current = get_current();
-    switch_user_tlb(current->vmem->ttbr);
+    switch_user_tlb(va_to_pa(idle_proc->vmem->ttbr));
 
     // reap the process' virtual memory structures
     vmem_free(pcb->vmem);
 
     reparent_children(pcb, grim_reaper_proc);
-
-    set_state(pcb, PROCESS_ZOMBIE);
-    // after all safe resources are reaped, wake the parent
-    pcb_t* parent = pcb->parent;
-    wake_up(&parent->child_wait);
 
     scheduler();
 }
@@ -373,7 +372,7 @@ u64 ustack_alloc(proc_virt_mem_t* vmem, u64 argv){
 
     // BUG: maybe should use memzero idk
     memset((void*) page, 0, PAGE_SIZE);
-    map(USER_STACK_TOP - PAGE_SIZE, va_to_pa(page), 0, MAP_USER | stack_vma->permissions, vmem->ttbr);
+    map(USER_STACK_TOP - PAGE_SIZE, va_to_pa(page), 0, MAP_USER | stack_vma->permissions, vmem);
 
     // resolve the arguments and copy them into the stack
     char** args = (char**) argv;

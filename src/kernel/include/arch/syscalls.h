@@ -40,7 +40,7 @@ u64 sys_openat(u64 dirfd, u64 path, u64 flags, u64 mode, u64, u64);
 u64 sys_pipe2(u64 fd_rets, u64 flags, u64, u64, u64, u64);
 u64 sys_fork(u64, u64, u64, u64, u64, u64);
 
-u64 sys_wait4(u64 pid, u64 start_addr, u64 options, u64 ru, u64, u64);
+u64 sys_wait4(u64 pid, u64 status_addr, u64 options, u64 ru, u64, u64);
 
 u64 sys_scratch(u64, u64, u64, u64, u64, u64);
 

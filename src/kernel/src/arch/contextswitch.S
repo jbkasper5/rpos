@@ -16,14 +16,22 @@ context_switch:
     mov x19, sp
     str x19, [x1]
 
-    // load the new context stack pointer
+    // copy the old kernel stack buffer into x20 for now
+    mov x20, x1
+
+    // CRITICAL: load the new context stack pointer
     mov sp, x0
 
     // need to switch user TTBR table
     msr ttbr0_el1, x2       // Switch to the new process's memory map
+    isb
     tlbi vmalle1            // Wipe the TLB (mandatory since no ASID)
     dsb sy                  // Wait for TLB wipe to complete
     isb                     // Flush pipeline
+
+    // copy the old kernel stack value out of the temp register 
+    // and into the return register
+    mov x0, x20
 
     // load registers back on new kernel stack
     ldp x29, x30, [sp], #16
@@ -38,6 +46,7 @@ context_switch:
 .globl switch_user_tlb
 switch_user_tlb:
     msr ttbr0_el1, x0       // Switch to the new process's memory map
+    isb
     tlbi vmalle1            // Wipe the TLB (mandatory since no ASID)
     dsb sy                  // Wait for TLB wipe to complete
     isb                     // Flush pipeline

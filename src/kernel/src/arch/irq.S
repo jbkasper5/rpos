@@ -10,6 +10,7 @@ irq_init_vectors:
     isb
     ret 
 
+.section .text
 .globl irq_enable
 irq_enable:
     msr daifclr, #2

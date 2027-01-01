@@ -297,9 +297,12 @@ error_invalid_el0_32:
 
 
 .globl ret_from_fork
+.globl ret_from_fork_no_cs
 ret_from_fork:
 
-    // needs to set the stack pointer backs
+    bl post_context_switch
+
+ret_from_fork_no_cs:
     kernel_exit
 
     eret

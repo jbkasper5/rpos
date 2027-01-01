@@ -3,7 +3,7 @@
 #define NUM_LINES 24
 #define LINE_WIDTH 100
 
-frame_t frame;
+lcd_frame_t lcd_frame;
 bool LCD_READY = FALSE;
 
 static u32 mailbox[1024] __attribute__((aligned(16)));
@@ -64,14 +64,14 @@ static void _init_framebuffer(u32* mb, u32 width, u32 height, u32 depth) {
     // display uses AARRGGBB
     u32* fb_bytes = (u32 *)GPU_BUS_TO_ARM(fb_addr);
 
-    frame.fb = (u32*) (fb_bytes ? pa_to_va((u64) fb_bytes) : 0);
-    frame.width = width;
-    frame.height = height;
-    frame.pitch = pitch;
+    lcd_frame.fb = (u32*) (fb_bytes ? pa_to_va((u64) fb_bytes) : 0);
+    lcd_frame.width = width;
+    lcd_frame.height = height;
+    lcd_frame.pitch = pitch;
 }
 
 void write_pixel(u64 idx, u32 argb){
-    frame.fb[idx] = argb;
+    lcd_frame.fb[idx] = argb;
 }
 
 int panel_ready(){
@@ -80,12 +80,12 @@ int panel_ready(){
 
 int init_framebuffer(){
     _init_framebuffer(mailbox, 800, 480, 32);
-    DEBUG("Frame buffer address: 0x%x\n", frame.fb);
-    LCD_READY = (frame.fb) ? TRUE : FALSE;
+    DEBUG("Frame buffer address: 0x%x\n", lcd_frame.fb);
+    LCD_READY = (lcd_frame.fb) ? TRUE : FALSE;
 
-    if(frame.fb){
-        map_pages((u64) frame.fb, va_to_pa((u64) frame.fb), 376, MAP_KERNEL | MAP_READ | MAP_WRITE | MAP_NOCACHE, (u64) L0_TABLE);
-        fill_screen(&frame, 0xFF000000);
+    if(lcd_frame.fb){
+        map_pages((u64) lcd_frame.fb, va_to_pa((u64) lcd_frame.fb), 376, MAP_KERNEL | MAP_READ | MAP_WRITE | MAP_NOCACHE, &kernel_vmem);
+        fill_screen(&lcd_frame, 0xFF000000);
     }
 
     return LCD_READY;

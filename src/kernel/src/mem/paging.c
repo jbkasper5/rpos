@@ -226,10 +226,6 @@ void* buddy_alloc_pt(){
     void* new_page = buddy_alloc(PAGE_SIZE);
     if(!new_page) return NULL;
 
-    // map new page table into kernel memory
-    // BUG: should be redundant due to highhalf.c map_ram()
-    // map(new_page, va_to_pa(new_page), 0, MAP_KERNEL | MAP_READ | MAP_WRITE, (u64) L0_TABLE);
-
     // zero out the page
     memset(new_page, 0, PAGE_SIZE);
 

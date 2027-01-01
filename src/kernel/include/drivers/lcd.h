@@ -11,7 +11,7 @@
 
 #define GPU_BUS_TO_ARM(addr) ((addr) & 0x3FFFFFFF)
 
-extern frame_t frame;
+extern lcd_frame_t lcd_frame;
 
 int panel_ready();
 int init_framebuffer();

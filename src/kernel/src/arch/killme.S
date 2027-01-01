@@ -25,4 +25,5 @@ drop_to_user:
 
 
     mov sp, x0
-    b ret_from_fork
+
+    b ret_from_fork_no_cs

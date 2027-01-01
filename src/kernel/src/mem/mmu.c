@@ -1,6 +1,6 @@
 #include "mem/mmu.h"
 
-u64* L0_TABLE;
+proc_virt_mem_t kernel_vmem;
 
 u64 mmutest(u64);
 
@@ -51,31 +51,25 @@ void print_page_table(u64* pt_addr, int n_entries){
     }
 }
 
-u64* finish_virtual_mapping(){
+void finish_virtual_mapping(){
     // initialize the buddy allocator
     initialize_page_frame_array();
 
     // u64 low_table = READ_SYSREG(ttbr0_el1);
     // TODO: free the low table
     
-    L0_TABLE = (u64*) pa_to_va(READ_SYSREG(ttbr1_el1));
+    kernel_vmem.ttbr = pa_to_va(READ_SYSREG(ttbr1_el1));
 
     // map the peripherals
     u64 flags = MAP_KERNEL | MAP_DEVICE | MAP_WRITE | MAP_READ;
-    map(PBASE, va_to_pa(PBASE), 12, flags, (u64) L0_TABLE);
+    map(PBASE, va_to_pa(PBASE), 12, flags, &kernel_vmem);
 
     kernel_log_ready = 1;
     INFO("Logging enabled\n");
 
     // map GIC peripherals
     u64 gic_virtual = ALIGN_DOWN(GIC_BASE, BLOCK_SIZE);
-    map(gic_virtual, va_to_pa(gic_virtual), 9, flags, (u64) L0_TABLE);
-
-    // map the page frame array metadata detailing RAM
-    // map_page_frame_array();
-
-    // return the L0 table to be stored in TTBR_EL1
-    return L0_TABLE;
+    map(gic_virtual, va_to_pa(gic_virtual), 9, flags, &kernel_vmem);
 }
 
 // 765 608 6680

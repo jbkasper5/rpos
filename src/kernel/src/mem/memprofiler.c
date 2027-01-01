@@ -59,10 +59,10 @@ void profile(memprofiler_cfg* cfg, memprofiler_result* res){
     
     if(cfg->pcb) profile_pcb(cfg->pcb);
 
-    page_frame_t* base = (page_frame_t*) page_frame_array_start();
-    page_frame_t* base_end = (page_frame_t*) page_frame_array_end();
-    page_frame_t* start = base + cfg->start_pfn;
-    u64 n_pages = (cfg->count) ? cfg->count : base_end - start;
+    // page_frame_t* base = (page_frame_t*) page_frame_array_start();
+    // page_frame_t* base_end = (page_frame_t*) page_frame_array_end();
+    // page_frame_t* start = base + cfg->start_pfn;
+    // u64 n_pages = (cfg->count) ? cfg->count : base_end - start;
     // kprintf("Profiling %d pages...\n", n_pages);
 
     // u64 start_addr = (start - base) << 12;
