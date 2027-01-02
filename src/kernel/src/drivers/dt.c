@@ -19,7 +19,6 @@ static u32* parse_property(fdt_header* header, u32* property){
     prop.nameoff = swap_endianness_32(prop.nameoff);
 
     char* strtable = UNSCALED_POINTER_ADD(header, header->off_dt_strings);
-
     DEBUG("\t%s: len = %d\n", strtable + prop.nameoff, prop.len);
 
     int skip = ALIGN_UP(prop.len, 4) + sizeof(fdt_property);

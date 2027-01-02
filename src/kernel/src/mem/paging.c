@@ -145,13 +145,19 @@ void buddy_free(void* page){
     u64 pfn = va_to_pa((u64) page) >> 12;
     page_frame_t* frame = frame_metadata + pfn;
 
+    spinlock_acquire(&buddy_lock);
+
     if(!(frame->flags.bits.flags & PAGE_BUDDY_HEAD)){
         WARNING("Attempting to free a non-head page.\n");
+        spinlock_release(&buddy_lock);
         return;
     }
 
     // already free, don't do anything else
-    if(frame->flags.bits.state == PAGE_FREE) return;
+    if(frame->flags.bits.state == PAGE_FREE){
+        spinlock_release(&buddy_lock);
+        return;
+    }
 
     // step 1: mark the frame as free
     frame->flags.bits.state = PAGE_FREE;
@@ -169,6 +175,8 @@ void buddy_free(void* page){
 
     // perform any coalescing if necessary
     if(block_order < MAX_ORDER) coalesce_up(frame);
+
+    spinlock_release(&buddy_lock);
 }
 
 /**
@@ -225,10 +233,6 @@ void* buddy_alloc(u64 bytes){
 void* buddy_alloc_pt(){
     void* new_page = buddy_alloc(PAGE_SIZE);
     if(!new_page) return NULL;
-
-    // map new page table into kernel memory
-    // BUG: should be redundant due to highhalf.c map_ram()
-    // map(new_page, va_to_pa(new_page), 0, MAP_KERNEL | MAP_READ | MAP_WRITE, (u64) L0_TABLE);
 
     // zero out the page
     memset(new_page, 0, PAGE_SIZE);

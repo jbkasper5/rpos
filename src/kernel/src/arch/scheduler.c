@@ -2,6 +2,7 @@
 
 list_head_t proclist;
 static list_head_t runqueue;
+static raw_spinlock_t schedlock;
 static u64 n_processes = 0;
 static int memgate = 0;
 
@@ -23,7 +24,25 @@ static void idle(){
     }
 }
 
-static void pre_context_switch(pcb_t* newproc, void* old_sp_buffer){
+static void sched_early_exit(u64 daif_state){
+    spinlock_release(&schedlock);
+    restore_daif_state(daif_state);
+}
+
+void post_context_switch(void* old_kernel_stack_buf){
+    pcb_t* old_pcb = container_of(old_kernel_stack_buf, pcb_t, kernel_stack);
+
+    if(old_pcb->state == PROCESS_EXITING){
+        // after all safe resources are reaped, wake the parent
+        pcb_t* parent = old_pcb->parent;
+        set_state(old_pcb, PROCESS_ZOMBIE);
+        wake_up(&parent->child_wait);
+    }
+
+    spinlock_release(&schedlock);
+}
+
+static void do_context_switch(pcb_t* newproc, pcb_t* old_proc, u64 daif_state){
     // get new context stack
     u64 new_sp = newproc->kernel_stack;
 
@@ -39,8 +58,19 @@ static void pre_context_switch(pcb_t* newproc, void* old_sp_buffer){
     // set process to running
     set_state(newproc, PROCESS_RUNNING);
 
+    // save the old tpidr_el0 value 
+    u64 old_tpidr = READ_SYSREG(tpidr_el0);
+    old_proc->tp = old_tpidr;
+
+    // switch in the sysreg for the newproc
+    WRITE_SYSREG(tpidr_el0, newproc->tp);
+
     // switch (and convert virtual table addr to physical, since TTBR needs the physical)
-    context_switch(new_sp, old_sp_buffer, va_to_pa(new_ttbr));
+    void* old_kernel_stack_buf = context_switch(new_sp, &old_proc->kernel_stack, va_to_pa(new_ttbr));
+
+    post_context_switch(old_kernel_stack_buf);
+
+    restore_daif_state(daif_state);
 }
 
 void scheduler_init(){
@@ -78,11 +108,16 @@ void scheduler_init(){
 
     set_state(idle_proc, PROCESS_READY);
     set_state(grim_reaper_proc, PROCESS_READY);
+
+    // initialize the lock that protects the scheduler from multicore accesses
+    spinlock_init(&schedlock);
 }
 
 void scheduler(){
     pcb_t* active_process = get_current();
     pcb_t* newproc;
+
+    u64 daif_state = save_daif_state();
 
     /*
     Since the runqueue is READY-only, and it's head insert, per RR rules, 
@@ -92,17 +127,24 @@ void scheduler(){
     process left to run, and what it's state is
     */
 
+    // disable the IRQs
+    irq_disable();
+
+    // acquire the scheduler spinlock
+    spinlock_acquire(&schedlock);
+
     // if the runqueue is empty, it means the current process is the last one
     if(list_empty(&runqueue)){
 
         // just exit early if the process is still running
         if(active_process->state == PROCESS_RUNNING){
             prime_physical_timer();
+            sched_early_exit(daif_state);
             return;
         }
 
         // otherwise, context switch in the idle_proc
-        pre_context_switch(idle_proc, &active_process->kernel_stack);
+        do_context_switch(idle_proc, active_process, daif_state);
         return;
     }else{
 
@@ -114,11 +156,9 @@ void scheduler(){
     if(newproc == active_process){
         ERROR("Scheduler tried to schedule current active process.\n");
         prime_physical_timer();
+        sched_early_exit(daif_state);
         return;
     }
-
-    // get the current process's kstack pointer
-    void* old_sp_buffer = &active_process->kernel_stack;
 
     // remove the new process from the runqeue since it's getting scheduled in
     if(newproc->pid != 0) list_remove(&newproc->runqueue);
@@ -129,7 +169,7 @@ void scheduler(){
         if(active_process->pid != 0) list_add(&active_process->runqueue, &runqueue);
     }
 
-    pre_context_switch(newproc, old_sp_buffer);
+    do_context_switch(newproc, active_process, daif_state);
 }
 
 void start_scheduler(){
@@ -139,6 +179,9 @@ void start_scheduler(){
     set_state(current, PROCESS_RUNNING);
 
     set_current(current);
+
+    // zero out the thread pointer
+    WRITE_SYSREG(tpidr_el0, 0);
 
     // pop the pcb from the runqueue so when the scheduler fires again, it doesn't show up
     list_remove(&current->runqueue);

@@ -30,7 +30,7 @@ const char entry_error_messages[16][32] = {
 
 void show_invalid_entry_message(u32 type, u64 esr, u64 instruction, u64 address){
 	pcb_t* current = get_current();
-	trap_frame_t* frame = BASE_TRAPFRAME(current->kernel_stack);
+	// trap_frame_t* frame = BASE_TRAPFRAME(current->kernel_stack);
 	ERROR("%s\n\n", entry_error_messages[type]);
 	ERROR("Procnum: %d\n", current->pid);
 	ERROR("\tTTBR: 0x%x\n", READ_SYSREG(ttbr0_el1));
@@ -101,7 +101,7 @@ void handle_irq(u64 reg_addr, u8 el){
 			// handle the timer sleep stack
 			handle_virtual_timer();
 		}else if(gic_irq == 125){
-			uint32_t iir = REGS_AUX->mu_iir;
+			// uint32_t iir = REGS_AUX->mu_iir;
 			char c = REGS_AUX->mu_io & 0xFF;  // read clears the interrupt
 			// DEBUG("Mini UART Recieved interrupt 125: %c\n", c);	
 

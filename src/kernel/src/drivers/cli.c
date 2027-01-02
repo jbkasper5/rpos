@@ -21,7 +21,7 @@ u32 DEFAULT_BACKGROUND_COLOR = COLOR_BLACK;
 u32 TEXT_COLOR = COLOR_WHITE;
 u32 DEFAULT_TEXT_COLOR = COLOR_WHITE;
 
-void fill_screen(frame_t* f, u32 argb){
+void fill_screen(lcd_frame_t* f, u32 argb){
     // frame width = 800
     // frame hieght = 480
     // sizeof(argb) = 4
@@ -141,9 +141,9 @@ void scroll(){
     u32 line_idxs = 800 * 20;
     u64 line_bytes = line_idxs * 4;
     
-    memcpy(frame.fb, UNSCALED_POINTER_ADD(frame.fb, line_bytes), line_bytes * (NUM_LINES - 1));
+    memcpy(lcd_frame.fb, UNSCALED_POINTER_ADD(lcd_frame.fb, line_bytes), line_bytes * (NUM_LINES - 1));
 
-    u32* last_line = UNSCALED_POINTER_ADD(frame.fb, (line_bytes * (NUM_LINES - 1)));
+    u32* last_line = UNSCALED_POINTER_ADD(lcd_frame.fb, (line_bytes * (NUM_LINES - 1)));
 
     memset(last_line, DEFAULT_BACKGROUND_COLOR, line_idxs * sizeof(u32));
 }

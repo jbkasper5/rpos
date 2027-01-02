@@ -29,6 +29,10 @@ u64 sys_execve(u64 path, u64 argv, u64 envp, u64, u64, u64){
         tf->elr_el1 = im.entrypoint;
         tf->spsr_el1 = 0;
 
+        // zero out the threadpointer and overwrite the sysreg so the runtime can populate it
+        current->tp = 0;
+        WRITE_SYSREG(tpidr_el0, current->tp);
+
         // memprofiler_result* res;
         // profile(&(memprofiler_cfg){ .pid = get_current()->pid }, NULL);
         

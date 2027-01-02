@@ -14,6 +14,14 @@
 #include "drivers/kbd.h"
 #include "arch/kernel_types.h"
 
+static inline u64 save_daif_state(void){
+    return READ_SYSREG(daif);
+}
+
+static inline void restore_daif_state(u64 daifval){
+    WRITE_SYSREG(daif, daifval);
+}
+
 void irq_init_vectors();
 void irq_enable();
 void irq_disable(); 

@@ -19,7 +19,7 @@ void _pq_swim(pq_t* pq, int idx);
 
 /* ============= LINKED LISTS ============= */
 #define LIST_HEAD(name) list_head_t name = { &(name), &(name) };
-#define list_entry(ptr, type, member) ((type*)((char*)(ptr) - offsetof(type, member)))
+#define list_entry(ptr, type, member) container_of(ptr, type, member)
 
 static inline void INIT_LIST_HEAD(list_head_t* head) {
     head->next = head;

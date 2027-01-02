@@ -14,6 +14,7 @@
 #include "arch/kernel_types.h"
 #include "mem/memprofiler.h"
 #include "proc/elf.h"
+#include "arch/irq.h"
 
 extern void drop_to_user(u64 kstack, u64 ttbr);
 
@@ -29,7 +30,7 @@ void remove_from_schedule(pcb_t* proc);
 void add_shell_to_scheduler();
 void add_init_to_scheduler();
 
-extern void context_switch();
+extern void* context_switch();
 extern void switch_user_tlb(u64);
 extern void ret_from_fork();
 

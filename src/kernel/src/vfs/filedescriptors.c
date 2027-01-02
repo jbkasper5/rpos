@@ -11,7 +11,7 @@ int pipe_write(struct file_s* file, const char* buf, u64 count){
     if(!pipe_data) return 0;
 
     // determine the most amount of data we can write to the pipe
-    u64 bytes_to_write = MIN(count, pipe_data->ring_size);
+    // u64 bytes_to_write = MIN(count, pipe_data->ring_size);
 
     return 0;
 }
@@ -227,7 +227,8 @@ int i2c_write(file_t* fd, const char* buf, u64 count){
     u64 to_transfer = MIN(count, dlen_max);
     while(to_transfer){
         REGS_BSC1->dlen.bits.dlen = to_transfer;
-        u32 status = transfer_block(buf, to_transfer);
+        // u32 status = transfer_block(buf, to_transfer);
+        transfer_block(buf, to_transfer);
         // check for err
         to_transfer = MIN(count - to_transfer, dlen_max);
     }

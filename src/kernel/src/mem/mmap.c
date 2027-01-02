@@ -5,8 +5,6 @@ u64 allocated_pages = 15;
 
 #define STATIC_PAGE_REGION_PAGES 100   /* == __STATIC_PAGES */
 
-static raw_spinlock_t vm_spinlock;
-
 /**
  * @brief Rolls back a partial memory mapping made by the mapper functions on error.
  */
@@ -152,9 +150,9 @@ static pte parse_block_flags(u64 flags, bool is_page){
  * @param pt_base       address of the L0 page table to add this allocation to
  * @return              whether or not the allocation was successful
  */
-bool map_pages(u64 virt_block, u64 phys_block, u32 blocks, u64 flags, u64 pt_base){
+bool map_pages(u64 virt_block, u64 phys_block, u32 blocks, u64 flags, proc_virt_mem_t* vmem){
     // get pointer to page table, interpreted as table descriptor
-    pte* l0_table = (pte*) pt_base;
+    pte* l0_table = (pte*) vmem->ttbr;
     pte* l1_table;
     pte* l2_table;
     pte* l3_table;
@@ -250,9 +248,9 @@ bool map_pages(u64 virt_block, u64 phys_block, u32 blocks, u64 flags, u64 pt_bas
  * @param pt_base       address of the L0 page table to add this allocation to
  * @return              whether or not the allocation was successful
  */
-bool map_blocks(u64 virt_block, u64 phys_block, u32 blocks, u64 flags, u64 pt_base){
+bool map_blocks(u64 virt_block, u64 phys_block, u32 blocks, u64 flags, proc_virt_mem_t* vmem){
     // get pointer to page table, interpreted as table descriptor
-    pte* l0_table = (pte*) pt_base;
+    pte* l0_table = (pte*) vmem->ttbr;
     pte* l1_table;
     pte* l2_table;
 
@@ -308,11 +306,11 @@ bool map_blocks(u64 virt_block, u64 phys_block, u32 blocks, u64 flags, u64 pt_ba
  * @param pt_base       address of the L0 page table to add this allocation to
  * @return              whether or not the allocation was successful
  */
-bool map(u64 virt_block, u64 phys_block, u8 block_order, u64 flags, u64 pt_base){
+bool map(u64 virt_block, u64 phys_block, u8 block_order, u64 flags, proc_virt_mem_t* vmem){
     // block order of 9 means it's a 2MiB block and can be block allocated in an L2 table instead
     int idx3 = (virt_block >> 12) & 0x1FF;
     int iters = 0;
-    bool (*mapping_func)(u64, u64, u32, u64, u64);
+    bool (*mapping_func)(u64, u64, u32, u64, proc_virt_mem_t*);
 
 
     // TODO: in case of any intermediate allocations or remappings, needs to figure out 
@@ -327,7 +325,11 @@ bool map(u64 virt_block, u64 phys_block, u8 block_order, u64 flags, u64 pt_base)
         iters = 1 << (block_order);
     }
 
-    return mapping_func(virt_block, phys_block, iters, flags, pt_base);
+    spinlock_acquire(&vmem->lock);
+    bool ret = mapping_func(virt_block, phys_block, iters, flags, vmem);
+    spinlock_release(&vmem->lock);
+    
+    return ret;
 }
 
 
@@ -337,13 +339,13 @@ bool map(u64 virt_block, u64 phys_block, u8 block_order, u64 flags, u64 pt_base)
 /// @param flags        Bitfield of permissions. Uses same conventions as `map()`
 /// @param pt_base      Base L0 page table to use
 /// @return             True on success, False on failure
-bool update_mapping(u64 virt_start, u64 virt_end, u64 flags, u64 pt_base){
+bool update_mapping(u64 virt_start, u64 virt_end, u64 flags, proc_virt_mem_t* vmem){
     if((virt_start & 0xFFF) || (virt_end & 0xFFF)){
         WARNING("virt_start or virt_end not page-aligned: (0x%x-0x%x)\n", virt_start, virt_end);
         return FALSE;
     }
 
-    pte* l0_table = (pte*) pt_base;
+    pte* l0_table = (pte*) vmem->ttbr;
     pte* l1_table;
     pte* l2_table;
     pte* l3_table;
@@ -355,6 +357,8 @@ bool update_mapping(u64 virt_start, u64 virt_end, u64 flags, u64 pt_base){
     int idx0, idx1, idx2, idx3;
 
     u64 pages = (virt_end - virt_start) / PAGE_SIZE;
+
+    spinlock_acquire(&vmem->lock);
 
     for(int i = 0; i < pages; i++){
 
@@ -378,6 +382,7 @@ bool update_mapping(u64 virt_start, u64 virt_end, u64 flags, u64 pt_base){
         pte entry = l3_table[idx3];
         if(!entry.md.valid) {
             ERROR("Trying to update permissions for unmapped memory at va 0x%x\n", va);
+            spinlock_release(&vmem->lock);
             return FALSE;
         }
         
@@ -392,5 +397,6 @@ bool update_mapping(u64 virt_start, u64 virt_end, u64 flags, u64 pt_base){
         va += PAGE_SIZE;
     }
 
+    spinlock_release(&vmem->lock);
     return TRUE;
 }

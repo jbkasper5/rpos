@@ -13,7 +13,7 @@ void mailbox_init(){
     u64 start = (u64) &property_data;
     u64 end = start + sizeof(property_data);
     u64 flags = MAP_READ | MAP_WRITE | MAP_KERNEL | MAP_NOCACHE;
-    update_mapping(start, end, flags, (u64) L0_TABLE);
+    update_mapping(start, end, flags, &kernel_vmem);
 
     dcache_clean_invalidate_range(start, end);
 }

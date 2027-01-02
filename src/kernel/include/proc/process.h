@@ -30,6 +30,7 @@ static inline void set_current(pcb_t* pcb) {
 
 
 extern pcb_t* grim_reaper_proc;
+extern pcb_t* idle_proc;
 
 #define MAX_PATH                    4096
 #define ROOT_PATH                   "/"

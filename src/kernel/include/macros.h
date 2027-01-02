@@ -73,11 +73,17 @@ extern bool kernel_log_ready;
 #define ALIGN_DOWN(addr, align) ((addr) & ~((align) - 1))
 #define ALIGN_UP(addr, align)   (((addr) + ((align) - 1)) & ~((align) - 1))
 
-#define READ_SYSREG(reg) ({                                  \
-    u64 _v;                                                  \
-    __asm__ volatile("mrs %0, " #reg : "=r"(_v));            \
-    _v;                                                      \
+#define READ_SYSREG(reg) ({                                     \
+    u64 _v;                                                     \
+    __asm__ volatile("mrs %0, " #reg : "=r"(_v) :: "memory");   \
+    _v;                                                         \
 })
+
+#define WRITE_SYSREG(reg, val) do {                                         \
+    __asm__ volatile("msr " #reg ", %0" :: "r"((u64)(val)) : "memory");     \
+} while(0)
+
+#define container_of(ptr, type, member) ((type*)((char*)(ptr) - offsetof(type, member)))
 
 #define MAX_ERRNO       4095
 #define IS_ERR(ptr)     ((u64)(ptr) >= (u64) - MAX_ERRNO)

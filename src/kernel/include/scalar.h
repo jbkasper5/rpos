@@ -18,5 +18,6 @@ typedef volatile u32 reg32_t;
 typedef volatile u64 reg64_t;
 typedef u8 bool;
 typedef i32 pid_t;
+typedef u64 thread_ptr_t;
 
 #endif

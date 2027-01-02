@@ -34,8 +34,8 @@ int readelf(file_t* file, elf_image* ret, u64 argv, u64 envp){
     DEBUG("  Section header entry count: %d\n", header->e_shnum);
     DEBUG("  Section header string table index: %d\n", header->e_shstrndx);
 
-    u32 section_header_count = header->e_shnum;
-    u32 string_table_section_header = header->e_shstrndx;
+    // u32 section_header_count = header->e_shnum;
+    // u32 string_table_section_header = header->e_shstrndx;
 
     // need to keep the current TTBR in the register so that argv is still reachable
     u64 user_stack = ustack_alloc(vmem, argv);           // SP_EL0
@@ -91,7 +91,7 @@ int readelf(file_t* file, elf_image* ret, u64 argv, u64 envp){
             memset(phys_block, 0, PAGE_SIZE);
 
             // map physical block into user memory page by page
-            map((program_header->p_vaddr + (j * PAGE_SIZE)), va_to_pa((u64) phys_block), 0, MAP_USER | MAP_READ | MAP_WRITE, new_proc_l0);
+            map((program_header->p_vaddr + (j * PAGE_SIZE)), va_to_pa((u64) phys_block), 0, MAP_USER | MAP_READ | MAP_WRITE, vmem);
        }
 
         // TODO: bss clearing eventually
@@ -101,6 +101,7 @@ int readelf(file_t* file, elf_image* ret, u64 argv, u64 envp){
         read(file, (void*) program_header->p_vaddr, program_header->p_filesz);
 
         // find the offset of the memory within the page we need to copy to
+        // BUG: not used yet
         u64 in_page_offset = program_header->p_vaddr % PAGE_SIZE;
 
         // update the mapping for the region with proper permissions
@@ -108,7 +109,7 @@ int readelf(file_t* file, elf_image* ret, u64 argv, u64 envp){
         u64 end_addr = ALIGN_UP((program_header->p_vaddr + program_header->p_memsz), PAGE_SIZE);
 
         flush_icache_range(program_header->p_vaddr, program_header->p_vaddr + program_header->p_filesz);    
-        update_mapping(start_addr, end_addr, flags, new_proc_l0);
+        update_mapping(start_addr, end_addr, flags, vmem);
 
         program_header++;
     }

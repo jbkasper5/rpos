@@ -15,7 +15,7 @@ extern fs rootfs;
 
 
 void filesystem_init();
-void print_partitions(mbr* mbr);
+void print_partitions(mbr* master_boot_record);
 void print_fat32_directory(sector* s);
 void read_block(void* buf, u32 block_num);
 

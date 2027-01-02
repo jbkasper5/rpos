@@ -3,15 +3,15 @@
 fs rootfs;
 
 
-void print_partitions(mbr* mbr){
+void print_partitions(mbr* master_boot_record){
     kprintf("Parsed MBR: \n");
     for(int i = 0; i < 4; i++){
         kprintf("  Partition %d: \n", i);
-        if(mbr->partitions[i].type){
-            kprintf("    Status:  0x%x\n", mbr->partitions[i].status);
-            kprintf("    Type:    0x%x\n", mbr->partitions[i].type);
-            kprintf("    LBA:     0x%x\n", mbr->partitions[i].first_lba_sector);
-            kprintf("    Sectors: 0x%x\n", mbr->partitions[i].num_sectors);
+        if(master_boot_record->partitions[i].type){
+            kprintf("    Status:  0x%x\n", master_boot_record->partitions[i].status);
+            kprintf("    Type:    0x%x\n", master_boot_record->partitions[i].type);
+            kprintf("    LBA:     0x%x\n", master_boot_record->partitions[i].first_lba_sector);
+            kprintf("    Sectors: 0x%x\n", master_boot_record->partitions[i].num_sectors);
         }else{
             kprintf("    EMPTY/UNUSED\n");
         }
@@ -108,28 +108,6 @@ size_t inode_to_sector(size_t inode_num, size_t* offset){
     // u32 dirblock = inode->i_block[0];
     // u32 dirsector = FS_START_SECTOR + dirblock * 8;
 }   
-
-
-/**
- * @brief Reads the superblock and returns the sector of the inode table
- * @return Sector of the inode table
- */
-static size_t read_superblock(){
-    // each block is 8 sectors, so this should be block 1
-    u64 root_block = rootfs.root_inode[1].i_block[0];
-    u64 root_dir_start_sector = (FS_START_SECTOR) + (root_block * 8);
-
-    emmc_seek_sector(root_dir_start_sector);
-    emmc_read((u8*)rootfs.block_buf, sizeof(ext4_block));
-
-    ext4_dir_entry* dir = (ext4_dir_entry*) rootfs.block_buf;
-
-    DEBUG("\n\n> ls\n");
-
-    print_dir(dir);
-
-    return root_dir_start_sector;
-}
 
 void read_block(void* buf, u32 block_num){
     u64 block_start_sector = FS_START_SECTOR + (block_num * 8);
@@ -233,7 +211,8 @@ void filesystem_init(){
     emmc_seek_sector(ROOT_SUPERBLOCK_SECTOR);
 
     // read root superblock into memory, 1KiB 
-    int result = emmc_read((u8*) rootfs.superblock, sizeof(sector) * 2);
+    // int result = emmc_read((u8*) rootfs.superblock, sizeof(sector) * 2);
+    emmc_read((u8*) rootfs.superblock, sizeof(sector) * 2);
 
     ext_superblock* sb = (ext_superblock*) rootfs.superblock;
     block_size = 1024 << sb->s_log_block_size;
